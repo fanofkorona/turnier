@@ -1,5 +1,5 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://*.supabase.co">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://*.supabase.co">
 <link rel="icon" href="logo.svg" type="image/svg+xml"><title>Vereinsturniere</title><style>
 :root{color-scheme:light dark;--bg:#eef1f4;--k:#fff;--t:#14212e;--a:#e8590c}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1822;--k:#1a2735;--t:#e8eef4}}
@@ -29,6 +29,7 @@ section{border:1px solid var(--l);border-top:2px solid var(--a);border-radius:2p
 input,select,textarea,button,.schritte span,.balken{border-radius:2px}input,select,textarea{border-color:var(--l)}
 button{color:#0b1014}label{font-size:.85rem}th,td{border-color:var(--l)}tr:first-child td{font-weight:700}
 @media print{header,nav,footer,button,select,label,#meldung{display:none}body{background:#fff;color:#000}section{border-color:#999}section{box-shadow:none}input{border:0}}
+a{color:var(--a)}
 </style></head><body>
 <header><img src="logo.svg" alt="Logo Zielscheibe"><div><h1>Vereinsturniere</h1><div id="wer"></div></div></header><nav id="nav"></nav><main><p id="meldung" role="status"></p><div id="seite"></div></main><footer><a href="datenschutz.html">Datenschutz</a></footer>
 <script src="supabase.js"></script><script src="config.js"></script>
@@ -70,20 +71,21 @@ async function zeige(){
  ich=await q(db.from('profile').select().eq('id',session.user.id).single());
  const chef=['admin','vorstand'].includes(ich.rolle),richter=chef||ich.rolle==='schiessleiter';
  $('wer').textContent=ich.vorname+' '+ich.nachname+', '+(ich.rolle==='schiessleiter'?'Schießleiter':ich.rolle);
- const reiter=[['dash','Dashboard'],['start','Meine Starts'],['ergebnis','Ergebnisse'],['statistik','Statistik'],...(richter?[['wertung','Ergebnisse eintragen']]:[]),...(chef?[['plan','Turnierplan'],['verwaltung','Verwaltung']]:[]),...(ich.rolle==='admin'?[['nutzer','Benutzer']]:[]),['konto','Mein Konto'],['hilfe','Hilfe']];
+ const reiter=[['dash','Dashboard'],['start','Meine Starts'],['ergebnis','Ergebnisse'],['statistik','Statistik'],...(richter?[['wertung','Ergebnisse eintragen']]:[]),...(chef?[['plan','Turnierplan'],['verwaltung','Verwaltung']]:[]),...(ich.rolle==='admin'?[['nutzer','Benutzer']]:[]),['regelwerke','Regelwerke'],['formulare','Formulare'],['konto','Mein Konto'],['hilfe','Hilfe']];
  $('nav').append(...reiter.map(([id,t])=>{const b=knopf(t,async()=>{ansicht=id;melde('');await zeige()});if(id===ansicht)b.setAttribute('aria-current','page');return b}),knopf('Abmelden',()=>q(db.auth.signOut())));
  const ts=await q(db.from('turniere').select().order('frist',{ascending:false}));
  const t=ts.find(x=>x.id===turnier)||ts[0];turnier=t?.id;
  const[lt,s]=wahl('Turnier',ts.map(x=>[x.id,x.titel]));s.value=turnier;s.onchange=()=>{turnier=+s.value;sicher(s,zeige)};
- const teile=['nutzer','konto','hilfe'].includes(ansicht)?[]:[karte(t?'Frist: '+zeit(t.frist):'Noch kein Turnier angelegt',lt)];
+ const teile=['nutzer','konto','hilfe','regelwerke','formulare'].includes(ansicht)?[]:[karte(t?'Frist: '+zeit(t.frist):'Noch kein Turnier angelegt',lt)];
  if(ansicht==='start'&&t)await starts(t,teile);
  if(ansicht==='plan'&&chef&&t)await plan(teile);
- if(ansicht==='verwaltung'&&chef)verwaltung(t,teile);
+ if(ansicht==='verwaltung'&&chef)await verwaltung(t,teile);
  if(ansicht==='nutzer'&&ich.rolle==='admin')await nutzer(teile);
  if(ansicht==='dash'&&t)await dashboard(t,teile);
  if(ansicht==='wertung'&&richter&&t)await wertung(teile);
  if(ansicht==='statistik'&&t)await statistik(teile);
  if(ansicht==='ergebnis'&&t)await ergebnisse(teile);
+ if(ansicht==='regelwerke'||ansicht==='formulare')await dokumente(teile);
  if(ansicht==='konto')konto(teile);
  if(ansicht==='hilfe')hilfe(teile);
  $('seite').replaceChildren(...teile);
@@ -100,8 +102,9 @@ async function starts(t,teile){
    d.append(l,knopf('Termin buchen',async()=>{await q(db.rpc('buchen',{a:a.id,s:+s.value}));await zeige();melde('Gebucht.')}))}
   d.id='a'+a.id;return d}),legende()));
  if(!offen)return;
- const dz=await q(db.from('disziplinen').select().order('nr'));
- const[ld,d]=wahl('Disziplin',dz.map(x=>[x.nr,x.nr+' '+x.name])),[lw,w]=feld('Waffe'),[lk,k]=feld('Kaliber');w.maxLength=80;k.maxLength=40;
+ const dz=await gewaehlt(t.id);
+ if(!dz.length){teile.push(karte('Neuer Start',el('p','Für dieses Turnier sind noch keine Disziplinen freigegeben.')));return}
+ const[ld,d]=wahl('Disziplin',dz.map(x=>[x.nr,bez(x)])),[lw,w]=feld('Waffe'),[lk,k]=feld('Kaliber');w.maxLength=80;k.maxLength=40;
  teile.push(form('Neuer Start',[ld,lw,lk],'Verbindlich anmelden',async()=>{await q(db.from('anmeldungen').insert({turnier:t.id,disziplin:d.value,waffe:w.value,kaliber:k.value}));await zeige();melde('Angemeldet.')}));
 }
 
@@ -165,6 +168,46 @@ function konto(teile){
   knopf('Konto und alle Daten löschen',async()=>{if(!ok){ok=true;return melde('Das ist endgültig. Zum Löschen nochmal klicken.')}
    await q(db.rpc('loesche_mein_konto'));await db.auth.signOut({scope:'local'});melde('Konto gelöscht.')})));
 }
+const bez=x=>x.verband==='Individuell'?x.name:x.nr+' '+x.name;
+const gewaehlt=async t=>(await q(db.from('turnier_disziplinen').select('disziplinen(nr,name,verband)').eq('turnier',t))).map(x=>x.disziplinen).sort((a,b)=>a.nr.localeCompare(b.nr,'de',{numeric:true}));
+async function disziplinen(t,teile){
+ const katalog=[];for(let von=0;;von+=1000){const s=await q(db.from('disziplinen').select().order('nr').range(von,von+999));katalog.push(...s);if(s.length<1000)break}
+ const da=await gewaehlt(t.id),ids=new Set(da.map(x=>x.nr));
+ const zuordnen=async nrn=>{await q(db.from('turnier_disziplinen').upsert(nrn.map(n=>({turnier:t.id,disziplin:n})),{ignoreDuplicates:true}));await zeige();melde(nrn.length+' Disziplin(en) freigegeben.')};
+ const[lv,v]=wahl('Vorauswahl',['BDS','DSB','Individuell'].map(x=>[x,x])),feldbereich=el('div');
+ const bau=()=>{
+  if(v.value==='Individuell'){const[l,n]=feld('Name der eigenen Disziplin');n.maxLength=80;
+   feldbereich.replaceChildren(l,knopf('Anlegen und freigeben',async()=>{const name=n.value.trim();if(!name)throw new Error('Bitte einen Namen eingeben.');const nr='Intern: '+name;
+    await q(db.from('disziplinen').upsert({nr,name,verband:'Individuell'}));await zuordnen([nr])}));return}
+  const liste=katalog.filter(x=>x.verband===v.value&&!ids.has(x.nr));
+  const[ls,such]=feld('Suchen','search');
+  const boxen=liste.map(x=>{const c=el('input');c.type='checkbox';c.value=x.nr;c.style.width='auto';return el('label',null,c,' '+bez(x))});
+  const rahmen=el('div',null,...boxen);rahmen.style.cssText='max-height:18rem;overflow:auto';
+  such.oninput=()=>boxen.forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(such.value.toLowerCase()));
+  feldbereich.replaceChildren(...(liste.length?[ls,knopf('Alle angezeigten markieren',async()=>boxen.forEach(b=>{if(!b.hidden)b.firstChild.checked=true})),rahmen,
+   knopf('Auswahl freigeben',async()=>{const n=boxen.map(b=>b.firstChild).filter(c=>c.checked).map(c=>c.value);if(!n.length)throw new Error('Nichts ausgewählt.');await zuordnen(n)})]
+   :[el('p','Keine weiteren '+v.value+'-Disziplinen im Katalog. Unten importieren.')]));
+ };
+ v.onchange=bau;bau();
+ teile.push(karte('Disziplinen für '+t.titel,lv,feldbereich,el('h3','Freigegeben ('+da.length+')'),
+  tabelle(da.map(x=>[bez(x),knopf('Entfernen',async()=>{await q(db.from('turnier_disziplinen').delete().eq('turnier',t.id).eq('disziplin',x.nr));await zeige()})]))));
+ const[li,iv]=wahl('Verband',[['BDS','BDS'],['DSB','DSB']]),ta=el('textarea');ta.rows=6;
+ teile.push(karte('Katalog importieren',li,el('label','Zeilen aus der Kennziffernliste einfügen, z. B. „1101 / 1001 25m Pistole“ oder „2.10 Luftpistole“',ta),
+  knopf('Importieren',async()=>{const neu=new Map();let fehl=0;
+   for(const z of ta.value.split('\n').map(z=>z.trim()).filter(Boolean)){
+    const m=z.match(/^(\d{4,5}|\d{1,2}\.\d{2})(?:\s*\/\s*(\d{4,5}))?[\s;|:]+(.+)$/);
+    if(!m){fehl++;continue}
+    for(const nr of [m[1],m[2]].filter(Boolean))neu.set(nr,{nr,name:m[3].replace(/[|;\t]+/g,' ').trim(),verband:iv.value})}
+   if(!neu.size)throw new Error('Keine Zeile erkannt. Jede Zeile muss mit der Kennziffer beginnen.');
+   await q(db.from('disziplinen').upsert([...neu.values()]));await zeige();melde(neu.size+' importiert, '+fehl+' Zeile(n) nicht erkannt.')})));
+}
+async function dokumente(teile){
+ const a=await fetch('links.json',{cache:'no-cache'});if(!a.ok)throw new Error('links.json fehlt.');
+ const d=await a.json(),f=ansicht==='formulare';
+ teile.push(karte(f?'Formulare (BDS Landesverband 4)':'Regelwerke (BDS und DSB)',
+  ...d[ansicht].map(l=>el('p',null,Object.assign(el('a',l.t),{href:l.u,target:'_blank',rel:'noopener'}),l.ok===false?' ⚠️ zuletzt nicht erreichbar':'')),
+  el('p','Links zuletzt geprüft: '+new Date(d.stand).toLocaleDateString('de-DE')+'. Maßgeblich ist die Fassung des Verbands.')));
+}
 function hilfe(teile){
  const punkt=(t,x)=>el('details',null,el('summary',t),el('p',x));
  teile.push(karte('Hilfe zur Bedienung',
@@ -172,18 +215,17 @@ function hilfe(teile){
   punkt('Wie buche ich einen Termin?','Nach Ende der Anmeldefrist unter „Meine Starts“ ein freies Zeitfenster wählen. Du kannst es später ändern, solange es in der Zukunft liegt.'),
   punkt('Passwort vergessen?','Abmelden, E-Mail eintragen und „Passwort vergessen“ wählen.'),
   ...(['admin','vorstand','schiessleiter'].includes(ich.rolle)?[punkt('Ergebnisse als Schießleiter eingeben','Reiter „Ergebnisse eintragen“: Namen suchen, Punkte eintippen, „Speichern“ antippen.')]:[]),
-  ...(!['admin','vorstand'].includes(ich.rolle)?[]:[punkt('Turnier einrichten','Unter „Verwaltung“ Turnier mit Frist anlegen, Disziplinen importieren und Zeitfenster erzeugen.'),punkt('Ergebnisse eintragen','Im „Turnierplan“ die Punkte in die Zeile schreiben. Gespeichert wird beim Verlassen des Feldes.')]),
+  ...(!['admin','vorstand'].includes(ich.rolle)?[]:[punkt('Turnier einrichten','Unter „Verwaltung“ Turnier mit Frist anlegen, Disziplinen freigeben und Zeitfenster erzeugen.'),punkt('Ergebnisse eintragen','Im „Turnierplan“ die Punkte in die Zeile schreiben. Gespeichert wird beim Verlassen des Feldes.')]),
   ...(ich.rolle==='admin'?[punkt('Rollen vergeben','Unter „Benutzer“ die Rolle wählen. Die eigene Rolle kann nicht geändert werden.')]:[])));
 }
-function verwaltung(t,teile){
+async function verwaltung(t,teile){
  const[ln,n]=feld('Name'),[lf,f]=feld('Anmeldefrist','datetime-local');
  teile.push(form('Neues Turnier',[ln,lf],'Turnier anlegen',async()=>{turnier=(await q(db.from('turniere').insert({titel:n.value,frist:new Date(f.value).toISOString()}).select().single())).id;await zeige();melde('Angelegt.')}));
- const[lz,z]=feld('Disziplinen, je Zeile Kennziffer;Name');const ta=el('textarea');ta.rows=4;z.replaceWith(ta);
- teile.push(form('Disziplinen importieren',[lz],'Importieren',async()=>{await q(db.from('disziplinen').upsert(ta.value.split('\n').filter(x=>x.includes(';')).map(x=>{const[nr,...r]=x.split(';');return{nr:nr.trim(),name:r.join(';').trim()}})));melde('Importiert.')}));
  if(!t)return;
  const F=[['Von','date',''],['Bis','date',''],['Wochentage (2=Di, 4=Do)','text','2,4'],['Beginn','time','17:00'],['Ende','time','21:00'],['Minuten je Fenster','number','60'],['Plätze je Fenster','number','4']].map(x=>feld(...x));
  teile.push(form('Zeitfenster für '+t.titel,F.map(x=>x[0]),'Erzeugen',async()=>{const[von,bis,tage,ab,ende,m,p]=F.map(x=>x[1].value);
   await q(db.rpc('termine_erzeugen',{t:t.id,von,bis,tage:tage.split(',').map(Number),ab,ende,minuten:+m,anzahl:+p}));melde('Zeitfenster erzeugt.')}));
+ await disziplinen(t,teile);
  let weg=false;
  teile.push(karte('Turnier nach Ablauf der Speicherfrist löschen',knopf('„'+t.titel+'“ endgültig löschen',async()=>{if(!weg){weg=true;return melde('Alle Starts und Ergebnisse gehen verloren. Zum Löschen nochmal klicken.')}
   await q(db.from('turniere').delete().eq('id',t.id));turnier=undefined;await zeige();melde('Turnier gelöscht.')})));
