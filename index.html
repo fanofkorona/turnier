@@ -1,6 +1,6 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://*.supabase.co">
-<title>Vereinsturniere</title><style>
+<link rel="icon" href="logo.svg" type="image/svg+xml"><title>Vereinsturniere</title><style>
 :root{color-scheme:light dark;--bg:#eef1f4;--k:#fff;--t:#14212e;--a:#e8590c}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1822;--k:#1a2735;--t:#e8eef4}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,sans-serif}
@@ -16,9 +16,21 @@ td,th{text-align:left;padding:.5rem;border-bottom:1px solid #8884}.kacheln{displ
 .balken{height:.7rem;border-radius:9px;background:var(--a)}
 .held{border-left:8px solid var(--a)}.held h3{font-size:1.5rem;margin:.2rem 0}.held button{display:block;width:100%;margin:.6rem 0 0;padding:.9rem}.schritte{display:flex;gap:.5rem;flex-wrap:wrap}.schritte span{padding:.2rem .7rem;border-radius:99px;border:1px solid #8886}.schritte .ja{background:var(--a);color:#14212e}
 #meldung{position:sticky;top:0;background:var(--bg);font-weight:600;min-height:1.5em}
-footer{text-align:center;padding:1rem}footer a{color:inherit}@media print{header,nav,footer,button,select,label,#meldung{display:none}body{background:#fff;color:#000}section{box-shadow:none}input{border:0}}
+footer{text-align:center;padding:1rem}footer a{color:inherit}
+:root{--bg:#e9edf0;--k:#fff;--t:#111a20;--a:#ff6a2b;--l:#9aa8b4}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1014;--k:#121a21;--t:#dbe5ec;--l:#2c3a46}}
+body{background:var(--bg) linear-gradient(#8881 1px,transparent 1px) 0 0/24px 24px;background-image:linear-gradient(#8881 1px,transparent 1px),linear-gradient(90deg,#8881 1px,transparent 1px);background-size:24px 24px}
+header{display:flex;gap:1rem;align-items:center;background:#0b1014;border-bottom:3px solid var(--a);padding-block:1rem}
+header img{width:4rem;height:4rem;flex:none}
+h1,h2,nav button,th,label,.zahl,.schritte,#wer{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
+h1{font-size:1.5rem;text-transform:uppercase;letter-spacing:.08em}#wer{font-size:.85rem;opacity:.75}
+h2{font-size:1rem;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--l);padding-bottom:.4rem;margin-top:0}
+section{border:1px solid var(--l);border-top:2px solid var(--a);border-radius:2px;box-shadow:none}
+input,select,textarea,button,.schritte span,.balken{border-radius:2px}input,select,textarea{border-color:var(--l)}
+button{color:#0b1014}label{font-size:.85rem}th,td{border-color:var(--l)}tr:first-child td{font-weight:700}
+@media print{header,nav,footer,button,select,label,#meldung{display:none}body{background:#fff;color:#000}section{border-color:#999}section{box-shadow:none}input{border:0}}
 </style></head><body>
-<header><h1>Vereinsturniere</h1><div id="wer"></div></header><nav id="nav"></nav><main><p id="meldung" role="status"></p><div id="seite"></div></main><footer><a href="datenschutz.html">Datenschutz</a></footer>
+<header><img src="logo.svg" alt="Logo Zielscheibe"><div><h1>Vereinsturniere</h1><div id="wer"></div></div></header><nav id="nav"></nav><main><p id="meldung" role="status"></p><div id="seite"></div></main><footer><a href="datenschutz.html">Datenschutz</a></footer>
 <script src="supabase.js"></script><script src="config.js"></script>
 <script>if(typeof db==="undefined")document.getElementById("meldung").textContent="Start nicht möglich: config.js prüfen oder Internetverbindung testen.";</script>
 <script>
