@@ -105,8 +105,14 @@ async function starts(t,teile){
  if(!offen)return;
  const dz=await gewaehlt(t.id);
  if(!dz.length){teile.push(karte('Neuer Start',el('p','Für dieses Turnier sind noch keine Disziplinen freigegeben.')));return}
- const[ld,d]=wahl('Disziplin',dz.map(x=>[x.nr,bez(x)])),[lw,w]=feld('Waffe'),[lk,k]=feld('Kaliber');w.maxLength=80;k.maxLength=40;
- teile.push(form('Neuer Start',[ld,lw,lk],'Verbindlich anmelden',async()=>{await q(db.from('anmeldungen').insert({turnier:t.id,disziplin:d.value,waffe:w.value,kaliber:k.value}));await zeige();melde('Angemeldet.')}));
+ const[ld,d]=wahl('Disziplin',dz.map(x=>[x.nr,bez(x)])),[lw,w]=feld('Waffe'),[lart,art]=wahl('Waffenart',[['kurz','Kurzwaffe'],['lang','Langwaffe']]),[lk,k]=wahl('Kaliber',[]),[lfr,fr]=feld('Kaliber frei eingeben');
+ w.maxLength=80;fr.maxLength=40;fr.required=false;lfr.hidden=true;
+ const KAL={kurz:['.22 lr','.25 ACP','.32 S&W long','.32 ACP','.380 ACP (9 mm kurz)','9 mm Luger','.38 Special','.357 Magnum','.357 SIG','.40 S&W','10 mm Auto','.44 Special','.44 Magnum','.45 ACP','.45 Colt','.454 Casull','.460 S&W Magnum','.480 Ruger','.50 AE','.500 S&W Magnum'],
+  lang:['.22 lr','.22 WMR','.22 Hornet','.223 Rem / 5,56x45','.243 Win','6,5 Creedmoor','6,5x55 SE','.270 Win','7 mm-08 Rem','7x57','7,62x39','.30-30 Win','.300 Blackout','.308 Win / 7,62x51']};
+ const fuelle=()=>{k.replaceChildren();[...KAL[art.value],'Anderes'].forEach(x=>k.add(new Option(x==='Anderes'?'Anderes Kaliber …':x,x)));zeigeFrei()};
+ const zeigeFrei=()=>{lfr.hidden=k.value!=='Anderes';fr.required=!lfr.hidden};
+ art.onchange=fuelle;k.onchange=zeigeFrei;fuelle();
+ teile.push(form('Neuer Start',[ld,lart,lw,lk,lfr],'Verbindlich anmelden',async()=>{await q(db.from('anmeldungen').insert({turnier:t.id,disziplin:d.value,waffe:w.value,kaliber:(k.value==='Anderes'?fr.value.trim():k.value)}));await zeige();melde('Angemeldet.')}));
 }
 
 async function plan(teile){
