@@ -32,6 +32,7 @@ button{color:#0b1014}label{font-size:.85rem}th,td{border-color:var(--l)}tr:first
 a{color:var(--a)}
 </style></head><body>
 <header><img src="logo.svg" alt="Logo Zielscheibe"><div><h1>Vereinsturniere</h1><div id="wer"></div></div></header><nav id="nav"></nav><main><p id="meldung" role="status"></p><div id="seite"></div></main><footer><a href="datenschutz.html">Datenschutz</a></footer>
+<script>const eingeladen=location.hash.includes("type=invite");</script>
 <script src="supabase.js"></script><script src="config.js"></script>
 <script>if(typeof db==="undefined")document.getElementById("meldung").textContent="Start nicht möglich: config.js prüfen oder Internetverbindung testen.";</script>
 <script>
@@ -174,7 +175,7 @@ async function disziplinen(t,teile){
  const katalog=[];for(let von=0;;von+=1000){const s=await q(db.from('disziplinen').select().order('nr').range(von,von+999));katalog.push(...s);if(s.length<1000)break}
  const da=await gewaehlt(t.id),ids=new Set(da.map(x=>x.nr));
  const zuordnen=async nrn=>{await q(db.from('turnier_disziplinen').upsert(nrn.map(n=>({turnier:t.id,disziplin:n})),{ignoreDuplicates:true}));await zeige();melde(nrn.length+' Disziplin(en) freigegeben.')};
- const[lv,v]=wahl('Vorauswahl',['BDS','DSB','Individuell'].map(x=>[x,x])),feldbereich=el('div');
+ const[lv,v]=wahl('Vorauswahl',['BDS','Individuell'].map(x=>[x,x])),feldbereich=el('div');
  const bau=()=>{
   if(v.value==='Individuell'){const[l,n]=feld('Name der eigenen Disziplin');n.maxLength=80;
    feldbereich.replaceChildren(l,knopf('Anlegen und freigeben',async()=>{const name=n.value.trim();if(!name)throw new Error('Bitte einen Namen eingeben.');const nr='Intern: '+name;
@@ -191,20 +192,20 @@ async function disziplinen(t,teile){
  v.onchange=bau;bau();
  teile.push(karte('Disziplinen für '+t.titel,lv,feldbereich,el('h3','Freigegeben ('+da.length+')'),
   tabelle(da.map(x=>[bez(x),knopf('Entfernen',async()=>{await q(db.from('turnier_disziplinen').delete().eq('turnier',t.id).eq('disziplin',x.nr));await zeige()})]))));
- const[li,iv]=wahl('Verband',[['BDS','BDS'],['DSB','DSB']]),ta=el('textarea');ta.rows=6;
- teile.push(karte('Katalog importieren',li,el('label','Zeilen aus der Kennziffernliste einfügen, z. B. „1101 / 1001 25m Pistole“ oder „2.10 Luftpistole“',ta),
+ const ta=el('textarea');ta.rows=6;
+ teile.push(karte('BDS-Katalog importieren',el('label','Zeilen aus der Kennziffernliste einfügen, z. B. „1101 / 1001 25m Pistole“',ta),
   knopf('Importieren',async()=>{const neu=new Map();let fehl=0;
    for(const z of ta.value.split('\n').map(z=>z.trim()).filter(Boolean)){
-    const m=z.match(/^(\d{4,5}|\d{1,2}\.\d{2})(?:\s*\/\s*(\d{4,5}))?[\s;|:]+(.+)$/);
+    const m=z.match(/^(\d{4,5})(?:\s*\/\s*(\d{4,5}))?[\s;|:]+(.+)$/);
     if(!m){fehl++;continue}
-    for(const nr of [m[1],m[2]].filter(Boolean))neu.set(nr,{nr,name:m[3].replace(/[|;\t]+/g,' ').trim(),verband:iv.value})}
+    for(const nr of [m[1],m[2]].filter(Boolean))neu.set(nr,{nr,name:m[3].replace(/[|;\t]+/g,' ').trim(),verband:'BDS'})}
    if(!neu.size)throw new Error('Keine Zeile erkannt. Jede Zeile muss mit der Kennziffer beginnen.');
    await q(db.from('disziplinen').upsert([...neu.values()]));await zeige();melde(neu.size+' importiert, '+fehl+' Zeile(n) nicht erkannt.')})));
 }
 async function dokumente(teile){
  const a=await fetch('links.json',{cache:'no-cache'});if(!a.ok)throw new Error('links.json fehlt.');
  const d=await a.json(),f=ansicht==='formulare';
- teile.push(karte(f?'Formulare (BDS Landesverband 4)':'Regelwerke (BDS und DSB)',
+ teile.push(karte(f?'Formulare (BDS Landesverband 4)':'BDS-Regelwerke',
   ...d[ansicht].map(l=>el('p',null,Object.assign(el('a',l.t),{href:l.u,target:'_blank',rel:'noopener'}),l.ok===false?' ⚠️ zuletzt nicht erreichbar':'')),
   el('p','Links zuletzt geprüft: '+new Date(d.stand).toLocaleDateString('de-DE')+'. Maßgeblich ist die Fassung des Verbands.')));
 }
@@ -234,6 +235,15 @@ async function verwaltung(t,teile){
 }
 
 async function nutzer(teile){
+ const[lv,v]=feld('Vorname'),[ln,n]=feld('Nachname'),[le,e]=feld('E-Mail','email');v.maxLength=n.maxLength=60;e.maxLength=120;
+ const[la,art]=wahl('Art',[['einladen','Einladung per E-Mail'],['anlegen','Manuell mit Startpasswort']]);
+ const[lr,rolle]=wahl('Rolle',[['teilnehmer','Teilnehmer'],['schiessleiter','Schießleiter'],['vorstand','Vorstand'],['admin','Admin']]);
+ const[lp,p]=feld('Startpasswort (mind. 12 Zeichen)','password');p.minLength=12;p.required=false;p.autocomplete='new-password';lp.hidden=true;
+ art.onchange=()=>{const m=art.value==='anlegen';lp.hidden=!m;p.required=m};
+ teile.push(form('Benutzer hinzufügen',[la,lv,ln,le,lr,lp],'Hinzufügen',async()=>{
+  const{error}=await db.functions.invoke('benutzer',{body:{art:art.value,email:e.value.trim(),vorname:v.value.trim(),nachname:n.value.trim(),neueRolle:rolle.value,passwort:p.value,zurueck:location.origin+location.pathname}});
+  if(error){const x=await error.context?.json?.().catch(()=>null);throw new Error(x?.fehler||'Funktion „benutzer“ nicht erreichbar.')}
+  await zeige();melde(art.value==='einladen'?'Einladung verschickt.':'Konto angelegt.')}));
  const l=await q(db.from('profile').select().order('nachname'));
  teile.push(karte('Benutzer und Rollen',tabelle(l.map(u=>{const[,s]=wahl('',['teilnehmer','schiessleiter','vorstand','admin'].map(r=>[r,r]));s.value=u.rolle;s.disabled=u.id===ich.id;
   s.onchange=()=>sicher(s,async()=>{await q(db.rpc('setze_rolle',{u:u.id,r:s.value}));melde('Rolle geändert.')});return[u.nachname+', '+u.vorname,u.email,s]}))));
@@ -243,6 +253,7 @@ let wessen,reset=false;
 db.auth.onAuthStateChange((ereignis,sitzung)=>{
  if(ereignis==='PASSWORD_RECOVERY')reset=true;
  const neu=sitzung?.user.id??null;
+ if(eingeladen&&neu&&wessen===undefined)reset=true;
  if(ereignis!=='PASSWORD_RECOVERY'&&neu===wessen)return; // Eingaben beim Tab-Wechsel nicht verwerfen
  wessen=neu;
  setTimeout(()=>sicher(null,async()=>{
