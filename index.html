@@ -1,10 +1,10 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://*.supabase.co">
 <link rel="icon" href="logo.svg" type="image/svg+xml"><title>Vereinsturniere</title><style>
-:root{color-scheme:light dark;--bg:#eef1f4;--k:#fff;--t:#14212e;--a:#e8590c}
+:root{color-scheme:light dark;--bg:#eef1f4;--k:#fff;--t:#14212e;--a:#2fb9a9}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1822;--k:#1a2735;--t:#e8eef4}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,sans-serif}
-header{background:#14212e radial-gradient(circle at 92% 50%,#e8590c 0 12px,#14212e 13px 26px,#fff3 27px 29px,#14212e 30px 48px,#fff2 49px 51px,transparent 52px);color:#fff;padding:2rem max(1rem,50% - 30rem)}
+header{background:#14212e radial-gradient(circle at 92% 50%,#2fb9a9 0 12px,#14212e 13px 26px,#fff3 27px 29px,#14212e 30px 48px,#fff2 49px 51px,transparent 52px);color:#dde8ee;padding:2rem max(1rem,50% - 30rem)}
 h1{margin:0;font-size:2rem;letter-spacing:-.02em}
 main,nav{max-width:62rem;margin:auto;padding:0 1rem}nav{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:1rem}
 section{background:var(--k);border-radius:14px;padding:1.25rem;margin:1rem 0;box-shadow:0 8px 24px #0001;overflow-x:auto}
@@ -17,19 +17,19 @@ td,th{text-align:left;padding:.5rem;border-bottom:1px solid #8884}.kacheln{displ
 .held{border-left:8px solid var(--a)}.held h3{font-size:1.5rem;margin:.2rem 0}.held button{display:block;width:100%;margin:.6rem 0 0;padding:.9rem}.schritte{display:flex;gap:.5rem;flex-wrap:wrap}.schritte span{padding:.2rem .7rem;border-radius:99px;border:1px solid #8886}.schritte .ja{background:var(--a);color:#14212e}
 #meldung{position:sticky;top:0;background:var(--bg);font-weight:600;min-height:1.5em}
 footer{text-align:center;padding:1rem}footer a{color:inherit}
-:root{--bg:#e9edf0;--k:#fff;--t:#111a20;--a:#ff6a2b;--l:#9aa8b4}
-@media(prefers-color-scheme:dark){:root{--bg:#0b1014;--k:#121a21;--t:#dbe5ec;--l:#2c3a46}}
+:root{--bg:#e3edf0;--k:#f7fbfb;--t:#14252d;--a:#2fb9a9;--a2:#0b6f63;--l:#9bb0b8}
+@media(prefers-color-scheme:dark){:root{--bg:#1e2d38;--k:#283b48;--t:#d9e4ea;--a2:#6fdccd;--l:#42596a}}
 body{background:var(--bg) linear-gradient(#8881 1px,transparent 1px) 0 0/24px 24px;background-image:linear-gradient(#8881 1px,transparent 1px),linear-gradient(90deg,#8881 1px,transparent 1px);background-size:24px 24px}
-header{display:flex;gap:1rem;align-items:center;background:#0b1014;border-bottom:3px solid var(--a);padding-block:1rem}
+header{display:flex;gap:1rem;align-items:center;background:#16252f;border-bottom:3px solid var(--a);padding-block:1rem}
 header img{width:4rem;height:4rem;flex:none}
 h1,h2,nav button,th,label,.zahl,.schritte,#wer{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
 h1{font-size:1.5rem;text-transform:uppercase;letter-spacing:.08em}#wer{font-size:.85rem;opacity:.75}
 h2{font-size:1rem;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--l);padding-bottom:.4rem;margin-top:0}
 section{border:1px solid var(--l);border-top:2px solid var(--a);border-radius:2px;box-shadow:none}
 input,select,textarea,button,.schritte span,.balken{border-radius:2px}input,select,textarea{border-color:var(--l)}
-button{color:#0b1014}label{font-size:.85rem}th,td{border-color:var(--l)}tr:first-child td{font-weight:700}
+button{color:#07221e}label{font-size:.85rem}th,td{border-color:var(--l)}tr:first-child td{font-weight:700}
 @media print{header,nav,footer,button,select,label,#meldung{display:none}body{background:#fff;color:#000}section{border-color:#999}section{box-shadow:none}input{border:0}}
-a{color:var(--a)}
+a{color:var(--a2)}
 </style></head><body>
 <header><img src="logo.svg" alt="Logo Zielscheibe"><div><h1>Vereinsturniere</h1><div id="wer"></div></div></header><nav id="nav"></nav><main><p id="meldung" role="status"></p><div id="seite"></div></main><footer><a href="datenschutz.html">Datenschutz</a></footer>
 <script>const eingeladen=location.hash.includes("type=invite");</script>
@@ -72,12 +72,12 @@ async function zeige(){
  ich=await q(db.from('profile').select().eq('id',session.user.id).single());
  const chef=['admin','vorstand'].includes(ich.rolle),richter=chef||ich.rolle==='schiessleiter';
  $('wer').textContent=ich.vorname+' '+ich.nachname+', '+(ich.rolle==='schiessleiter'?'Schießleiter':ich.rolle);
- const reiter=[['dash','Dashboard'],['start','Meine Starts'],['ergebnis','Ergebnisse'],['statistik','Statistik'],...(richter?[['wertung','Ergebnisse eintragen']]:[]),...(chef?[['plan','Turnierplan'],['verwaltung','Verwaltung']]:[]),...(ich.rolle==='admin'?[['nutzer','Benutzer']]:[]),['regelwerke','Regelwerke'],['formulare','Formulare'],['konto','Mein Konto'],['hilfe','Hilfe']];
+ const reiter=[['dash','Dashboard'],['start','Meine Starts'],['ergebnis','Ergebnisse'],['download','Ergebnis-PDFs'],['statistik','Statistik'],...(richter?[['wertung','Ergebnisse eintragen']]:[]),...(chef?[['plan','Turnierplan'],['verwaltung','Verwaltung']]:[]),...(ich.rolle==='admin'?[['nutzer','Benutzer']]:[]),['regelwerke','Regelwerke'],['formulare','Formulare'],['konto','Mein Konto'],['hilfe','Hilfe']];
  $('nav').append(...reiter.map(([id,t])=>{const b=knopf(t,async()=>{ansicht=id;melde('');await zeige()});if(id===ansicht)b.setAttribute('aria-current','page');return b}),knopf('Abmelden',()=>q(db.auth.signOut())));
  const ts=await q(db.from('turniere').select().order('frist',{ascending:false}));
  const t=ts.find(x=>x.id===turnier)||ts[0];turnier=t?.id;
  const[lt,s]=wahl('Turnier',ts.map(x=>[x.id,x.titel]));s.value=turnier;s.onchange=()=>{turnier=+s.value;sicher(s,zeige)};
- const teile=['nutzer','konto','hilfe','regelwerke','formulare'].includes(ansicht)?[]:[karte(t?'Frist: '+zeit(t.frist):'Noch kein Turnier angelegt',lt)];
+ const teile=['nutzer','konto','hilfe','regelwerke','formulare','download'].includes(ansicht)?[]:[karte(t?'Frist: '+zeit(t.frist):'Noch kein Turnier angelegt',lt)];
  if(ansicht==='start'&&t)await starts(t,teile);
  if(ansicht==='plan'&&chef&&t)await plan(teile);
  if(ansicht==='verwaltung'&&chef)await verwaltung(t,teile);
@@ -86,6 +86,7 @@ async function zeige(){
  if(ansicht==='wertung'&&richter&&t)await wertung(teile);
  if(ansicht==='statistik'&&t)await statistik(teile);
  if(ansicht==='ergebnis'&&t)await ergebnisse(teile);
+ if(ansicht==='download')await downloads(teile);
  if(ansicht==='regelwerke'||ansicht==='formulare')await dokumente(teile);
  if(ansicht==='konto')konto(teile);
  if(ansicht==='hilfe')hilfe(teile);
@@ -106,13 +107,14 @@ async function starts(t,teile){
  const dz=await gewaehlt(t.id);
  if(!dz.length){teile.push(karte('Neuer Start',el('p','Für dieses Turnier sind noch keine Disziplinen freigegeben.')));return}
  const[ld,d]=wahl('Disziplin',dz.map(x=>[x.nr,bez(x)])),[lw,w]=feld('Waffe'),[lart,art]=wahl('Waffenart',[['kurz','Kurzwaffe'],['lang','Langwaffe']]),[lk,k]=wahl('Kaliber',[]),[lfr,fr]=feld('Kaliber frei eingeben');
+ const[lkl,kl]=wahl('Klasse',KLASSEN.map(x=>[x,x])),[lve,ve]=feld('Verein','text',meine.find(x=>x.verein)?.verein||'');ve.maxLength=100;
  w.maxLength=80;fr.maxLength=40;fr.required=false;lfr.hidden=true;
  const KAL={kurz:['.22 lr','.25 ACP','.32 S&W long','.32 ACP','.380 ACP (9 mm kurz)','9 mm Luger','.38 Special','.357 Magnum','.357 SIG','.40 S&W','10 mm Auto','.44 Special','.44 Magnum','.45 ACP','.45 Colt','.454 Casull','.460 S&W Magnum','.480 Ruger','.50 AE','.500 S&W Magnum'],
   lang:['.22 lr','.22 WMR','.22 Hornet','.223 Rem / 5,56x45','.243 Win','6,5 Creedmoor','6,5x55 SE','.270 Win','7 mm-08 Rem','7x57','7,62x39','.30-30 Win','.300 Blackout','.308 Win / 7,62x51']};
  const fuelle=()=>{k.replaceChildren();[...KAL[art.value],'Anderes'].forEach(x=>k.add(new Option(x==='Anderes'?'Anderes Kaliber …':x,x)));zeigeFrei()};
  const zeigeFrei=()=>{lfr.hidden=k.value!=='Anderes';fr.required=!lfr.hidden};
  art.onchange=fuelle;k.onchange=zeigeFrei;fuelle();
- teile.push(form('Neuer Start',[ld,lart,lw,lk,lfr],'Verbindlich anmelden',async()=>{await q(db.from('anmeldungen').insert({turnier:t.id,disziplin:d.value,waffe:w.value,kaliber:(k.value==='Anderes'?fr.value.trim():k.value)}));await zeige();melde('Angemeldet.')}));
+ teile.push(form('Neuer Start',[ld,lkl,lart,lw,lve,lk,lfr],'Verbindlich anmelden',async()=>{await q(db.from('anmeldungen').insert({turnier:t.id,disziplin:d.value,waffe:w.value,kaliber:(k.value==='Anderes'?fr.value.trim():k.value),verein:ve.value.trim(),klasse:kl.value}));await zeige();melde('Angemeldet.')}));
 }
 
 async function plan(teile){
@@ -122,10 +124,11 @@ async function plan(teile){
  const kopf=['Status','Termin','Nachname','Vorname','Disziplin','Waffe','Kaliber','E-Mail'];
  teile.push(karte('Turnierplan ('+d.length+' Starts)',knopf('Drucken (Notfall-Liste)',()=>print()),knopf('Als CSV speichern',()=>{
   const csv=[kopf,...z].map(r=>r.map(c=>'"'+String(c).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"').join(';')).join('\n');
-  const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='turnierplan.csv';a.click()}),tabelle([[...kopf,'Punkte'],...z.map((r,i)=>[...r,punktefeld(d[i])])]),legende()));
+  const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='turnierplan.csv';a.click()}),tabelle([kopf,...z]),legende()));
 }
 
-const status=a=>a.ergebnis!=null?'🏁 Gewertet':a.termine?'🟢 Gebucht':'🟡 Offen';
+const KLASSEN=['Jugendklasse','Damenklasse 1','Damenklasse 2','Schützenklasse','Altersklasse','Seniorenklasse','Superseniorenklasse'];
+const status=a=>(a.ergebnis!=null||a.vermerk)?'🏁 Gewertet':a.termine?'🟢 Gebucht':'🟡 Offen';
 const legende=()=>el('p','Legende: 🟡 angemeldet, noch ohne Termin · 🟢 Termin gebucht · 🏁 Ergebnis eingetragen');
 function punktefeld(a){const i=el('input');i.type='number';i.min=0;i.step='0.01';i.value=a.ergebnis??'';i.setAttribute('aria-label','Punkte');
  i.onchange=()=>sicher(i,async()=>{await q(db.rpc('setze_ergebnis',{a:a.id,p:i.value===''?null:+i.value}));melde('Ergebnis gespeichert.')});return i}
@@ -148,11 +151,12 @@ async function wertung(teile){
  const l=await q(db.rpc('startliste',{t:turnier}));
  const[ls,such]=feld('Schütze oder Disziplin suchen','search');such.required=false;
  const zeilen=l.map(a=>{
-  const i=el('input');i.type='number';i.min=0;i.step='0.01';i.inputMode='decimal';i.value=a.ergebnis??'';i.setAttribute('aria-label','Punkte für '+a.vorname+' '+a.nachname);
-  const k=karte(a.nachname+', '+a.vorname,el('p',a.disziplin+' · '+a.waffe+' ('+a.kaliber+') · '+(a.start?zeit(a.start):'ohne Termin')),i,knopf('Speichern',async()=>{
-   if(i.value===''||+i.value<0)throw new Error('Bitte Punkte eingeben.');
-   await q(db.rpc('setze_ergebnis',{a:a.id,p:+i.value}));melde('Gespeichert: '+a.vorname+' '+a.nachname+', '+i.value+' Punkte')}));
-  return k});
+  const zahl=(label,wert,step)=>{const i=el('input');i.type='number';i.min=0;i.step=step;i.inputMode='decimal';i.value=wert??'';i.required=false;i.setAttribute('aria-label',label+' für '+a.vorname+' '+a.nachname);return[el('label',label,i),i]};
+  const[lp,p]=zahl('Punkte',a.ergebnis,'0.01'),[lz,z]=zahl('10er',a.zehner,'1'),[li,ii]=zahl('Innenzehner (i-10er)',a.innenzehner,'1'),[lv,v]=wahl('Vermerk',[['','kein Vermerk'],['DQ','Disqualifiziert (DQ)'],['Abbruch','Abbruch']]);v.value=a.vermerk||'';
+  return karte(a.nachname+', '+a.vorname,el('p',a.disziplin+' · '+(a.klasse||'ohne Klasse')+' · '+a.waffe+' ('+a.kaliber+') · '+(a.start?zeit(a.start):'ohne Termin')),lp,lz,li,lv,knopf('Speichern',async()=>{
+   if(p.value===''&&!v.value)throw new Error('Bitte Punkte eingeben oder einen Vermerk wählen.');
+   const n=x=>x.value===''?null:+x.value;
+   await q(db.rpc('setze_ergebnis',{a:a.id,p:n(p),z:n(z),i:n(ii),v:v.value||null}));melde('Gespeichert: '+a.vorname+' '+a.nachname)}))});
  such.oninput=()=>zeilen.forEach(k=>k.hidden=!k.textContent.toLowerCase().includes(such.value.toLowerCase()));
  teile.push(karte('Ergebnisse eintragen',ls,...(l.length?[]:[el('p','Noch keine Starts vorhanden.')])),...zeilen);
 }
@@ -163,7 +167,26 @@ async function statistik(teile){
 }
 async function ergebnisse(teile){
  const l=await q(db.rpc('ergebnisse',{t:turnier}));
- teile.push(karte('Ergebnisse',l.length?tabelle([['Disziplin','Platz','Name','Punkte'],...l.map(x=>[x.disziplin,({1:'🥇',2:'🥈',3:'🥉'}[x.platz]||'')+' '+x.platz,x.vorname+' '+x.nachname,x.punkte])]):el('p','Noch keine Ergebnisse eingetragen.'),el('p','Legende: 🥇🥈🥉 Plätze 1–3 je Disziplin. Mehr Punkte bedeuten eine bessere Platzierung.')));
+ const medaille=p=>p==null?'–':({1:'🥇',2:'🥈',3:'🥉'}[p]||'')+' '+p;
+ teile.push(karte('Ergebnisse',l.length?tabelle([['Disziplin','Klasse','Platz','Name','Verein','Ergebnis','10er'],...l.map(x=>[x.disziplin,x.klasse,medaille(x.platz),(x.vorname+' '+x.nachname).trim(),x.verein||'',x.vermerk||(x.punkte??''),x.zehner??''])]):el('p','Noch keine Ergebnisse eingetragen.'),el('p','Legende: 🥇🥈🥉 Plätze 1–3 je Disziplin und Klasse. Bei Gleichstand entscheiden 10er, dann Innenzehner. DQ = disqualifiziert.')));
+}
+const slug=s=>s.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'liste';
+const laden=src=>new Promise((ok,nein)=>{const s=el('script');s.src=src;s.onload=ok;s.onerror=()=>nein(new Error('Datei '+src+' fehlt im Repository.'));document.head.append(s)});
+async function pdf(titel,zeilen,name){
+ if(!window.ergebnisPdf){await laden('jspdf.umd.min.js');await laden('jspdf.plugin.autotable.min.js');await laden('pdf.js')}
+ ergebnisPdf.erzeuge(window.jspdf.jsPDF,titel,zeilen).save(name+'.pdf');
+}
+async function downloads(teile){
+ const ids=(await q(db.rpc('turniere_mit_ergebnissen'))).map(x=>x.turnier);
+ const ts=ids.length?await q(db.from('turniere').select().in('id',ids).order('frist',{ascending:false})):[];
+ if(!ts.length)return teile.push(karte('Ergebnis-PDFs',el('p','Sobald das erste Ergebnis eingetragen ist, steht hier die Ergebnisliste als PDF bereit.')));
+ for(const t of ts){
+  const l=await q(db.rpc('ergebnisse',{t:t.id}));
+  const dis=[...new Map(l.map(x=>[x.disziplin,x])).values()].sort((a,b)=>a.disziplin.localeCompare(b.disziplin,'de',{numeric:true}));
+  teile.push(karte(t.titel,knopf('Gesamte Ergebnisliste (PDF)',()=>pdf(t.titel,l,'ergebnisse-'+slug(t.titel))),
+   ...dis.map(x=>el('p',null,knopf('PDF',()=>pdf(t.titel,l.filter(y=>y.disziplin===x.disziplin),'ergebnisse-'+slug(t.titel)+'-'+slug(x.disziplin))),' '+bez({verband:x.verband,nr:x.disziplin,name:x.dname})))));
+ }
+ teile.push(el('p','Die Listen enthalten alle bisher eingetragenen Ergebnisse (Stand: Zeitpunkt des Downloads).'));
 }
 function konto(teile){
  const h=el('input');h.type='checkbox';h.checked=!!ich.anonym;h.style.width='auto';
@@ -220,6 +243,7 @@ function hilfe(teile){
  teile.push(karte('Hilfe zur Bedienung',
   punkt('Wie melde ich mich an?','Unter „Meine Starts“ Disziplin, Waffe und Kaliber eintragen. Für jede Disziplin einzeln anmelden.'),
   punkt('Wie buche ich einen Termin?','Nach Ende der Anmeldefrist unter „Meine Starts“ ein freies Zeitfenster wählen. Du kannst es später ändern, solange es in der Zukunft liegt.'),
+  punkt('Ergebnislisten als PDF','Unter „Ergebnis-PDFs“ erscheint eine Liste, sobald das erste Ergebnis eingetragen ist: gesamt oder je Disziplin, sortiert nach Disziplin und Klasse.'),
   punkt('Passwort vergessen?','Abmelden, E-Mail eintragen und „Passwort vergessen“ wählen.'),
   ...(['admin','vorstand','schiessleiter'].includes(ich.rolle)?[punkt('Ergebnisse als Schießleiter eingeben','Reiter „Ergebnisse eintragen“: Namen suchen, Punkte eintippen, „Speichern“ antippen.')]:[]),
   ...(!['admin','vorstand'].includes(ich.rolle)?[]:[punkt('Turnier einrichten','Unter „Verwaltung“ Turnier mit Frist anlegen, Disziplinen freigeben und Zeitfenster erzeugen.'),punkt('Ergebnisse eintragen','Im „Turnierplan“ die Punkte in die Zeile schreiben. Gespeichert wird beim Verlassen des Feldes.')]),
