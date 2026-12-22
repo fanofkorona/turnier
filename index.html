@@ -414,9 +414,27 @@ async function verwaltung(t,teile){
   const i=ty.value==='intern',klassen=i?kl.value.split(',').map(x=>x.trim()).filter(Boolean):[];
   turnier=(await q(db.from('turniere').insert({titel:n.value.trim(),frist:new Date(f.value).toISOString(),typ:ty.value,...(i?{beschreibung:be.value.trim()||null,ort:ort.value.trim()||null,wertung:wt.value,einheit:ei.value.trim()||'Punkte',waffe_pflicht:wp.checked,klassen:klassen.length?klassen:['Offen']}:{})}).select().single())).id;await zeige();melde('Angelegt.')}));
  if(!t)return;
- const F=[['Von','date',''],['Bis','date',''],['Wochentage (2=Di, 4=Do)','text','2,4'],['Beginn','time','17:00'],['Ende','time','21:00'],['Minuten je Fenster','number','60'],['Plätze je Fenster','number','4']].map(x=>feld(...x));
- teile.push(form('Zeitfenster für '+t.titel,F.map(x=>x[0]),'Erzeugen',async()=>{const[von,bis,tage,ab,ende,m,p]=F.map(x=>x[1].value);
-  await q(db.rpc('termine_erzeugen',{t:t.id,von,bis,tage:tage.split(',').map(Number),ab,ende,minuten:+m,anzahl:+p}));melde('Zeitfenster erzeugt.')}));
+ const vorh=await q(db.from('termine').select('start').eq('turnier',t.id).order('start'));
+ const TAGE=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
+ const[lvon,v]=feld('Von','date'),[lbis,b]=feld('Bis','date'),[lmin,m]=feld('Minuten je Zeitfenster','number','60'),[lpl,pl]=feld('Plätze je Zeitfenster','number','4');m.min=10;m.max=480;pl.min=1;pl.max=500;
+ const zeilen=TAGE.map((name,i)=>{const c=el('input');c.type='checkbox';c.style.width='auto';const ab=el('input'),en=el('input');ab.type=en.type='time';ab.value='17:00';en.value='21:00';
+  ab.setAttribute('aria-label',name+' Beginn');en.setAttribute('aria-label',name+' Ende');
+  const z=el('div',null,el('label',null,c,' '+name),ab,en);z.style.cssText='display:grid;grid-template-columns:9rem 1fr 1fr;gap:.5rem;align-items:center';return{tag:i+1,c,ab,en,z}});
+ const info=el('p'),plan=()=>zeilen.filter(z=>z.c.checked).map(z=>({tag:z.tag,ab:z.ab.value,ende:z.en.value}));
+ const minuten=x=>{const[h,mi]=x.split(':').map(Number);return h*60+mi};
+ function vorschau(){const mi=+m.value;let n=0;
+  if(v.value&&b.value&&b.value>=v.value&&mi>=10){const p=plan();for(let d=new Date(v.value+'T12:00:00');d<=new Date(b.value+'T12:00:00');d.setDate(d.getDate()+1)){const tag=(d.getDay()+6)%7+1;for(const x of p)if(x.tag===tag&&x.ab&&x.ende&&x.ende>x.ab)n+=Math.floor((minuten(x.ende)-minuten(x.ab))/mi)}}
+  info.textContent='Vorschau: '+n+' Zeitfenster mit '+n*(+pl.value||0)+' Plätzen'}
+ const setze=f=>{zeilen.forEach(z=>z.c.checked=f(z.tag));vorschau()};
+ const schnell=el('div',null,knopf('Mo–Fr',()=>setze(x=>x<=5)),knopf('Wochenende',()=>setze(x=>x>5)),knopf('Alle Tage',()=>setze(()=>true)),knopf('Keine',()=>setze(()=>false)),
+  knopf('Zeiten der ersten gewählten Zeile für alle übernehmen',()=>{const e=zeilen.find(z=>z.c.checked);if(e)zeilen.forEach(z=>{z.ab.value=e.ab.value;z.en.value=e.en.value});vorschau()}));
+ const bestand=el('p',vorh.length?'Vorhanden: '+vorh.length+' Zeitfenster ('+zeit(vorh[0].start)+' bis '+zeit(vorh[vorh.length-1].start)+'). Bereits vorhandene Zeiten werden nicht doppelt angelegt.':'Für diesen Wettkampf gibt es noch keine Zeitfenster.');
+ const sektion=form('Zeitfenster für '+t.titel,[bestand,lvon,lbis,el('h3','Wochentage und Uhrzeiten'),el('p','Jeder gewählte Wochentag hat eigene Zeiten (Beginn und Ende).'),schnell,...zeilen.map(z=>z.z),lmin,lpl,info],'Zeitfenster erzeugen',async()=>{
+  const p=plan();if(!p.length)throw new Error('Bitte mindestens einen Wochentag wählen.');
+  if(p.some(x=>!x.ab||!x.ende||x.ende<=x.ab))throw new Error('Bei jedem gewählten Wochentag muss das Ende nach dem Beginn liegen.');
+  const n=await q(db.rpc('termine_plan_erzeugen',{t:t.id,von:v.value,bis:b.value,plan:p,minuten:+m.value,anzahl:+pl.value}));
+  await zeige();melde(n+' neue Zeitfenster erzeugt.')});
+ sektion.addEventListener('input',vorschau);vorschau();teile.push(sektion);
  await disziplinen(t,teile);
  let weg=false;
  teile.push(karte('Turnier nach Ablauf der Speicherfrist löschen',knopf('„'+t.titel+'“ endgültig löschen',async()=>{if(!weg){weg=true;return melde('Alle Starts und Ergebnisse gehen verloren. Zum Löschen nochmal klicken.')}
