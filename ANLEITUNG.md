@@ -1,35 +1,22 @@
-# Einrichtung (alles im Browser)
+# Wettkampfportal, Version 14 (vollständig)
 
-## A. Datenbank (supabase.com)
-1. Kostenloses Konto und neues Projekt anlegen, Region Frankfurt.
-2. SQL Editor: kompletten Inhalt von `schema.sql` einfügen, **Run** (nur einmal, in einem leeren Projekt).
-3. Authentication: E-Mail-Bestätigung an, Passwort-Mindestlänge 12.
-4. Authentication > SMTP: eigenen E-Mail-Versand eintragen (Postfach oder Maildienst des Vereins).
-5. Project Settings > API Keys: Projekt-URL und **anon**-Key kopieren. Niemals den service_role- oder Secret-Key.
+## A. Update einer bestehenden Installation (ab Version 13)
+1. Supabase > SQL Editor: Inhalt von `update-v14.sql` einfügen und ausführen. Davor müssen alle früheren Updates bis `update-v13.sql` gelaufen sein.
+2. GitHub: alle Dateien aus diesem Ordner **außer dem Ordner `nur-bei-neuinstallation`** hochladen (Add file > Upload files). Dabei werden `index.html`, `pdf.js` und die übrigen Programmdateien ersetzt. Die Datei `.github/workflows/linkcheck.yml` bleibt unverändert.
+3. Seite mit Strg+F5 neu laden.
 
-## B. Webseite (github.com)
-1. **New repository**, Name z. B. `turnier`, Public.
-2. **Add file > Upload files**: `index.html`, `datenschutz.html`, `supabase.js`, `config.js`, `schema.sql`, `ANLEITUNG.md` hochladen, Commit.
-3. `config.js` öffnen (Stift-Symbol), URL und Key eintragen, Commit.
-4. **Settings > Pages**: Deploy from a branch, `main`, `/ (root)`, Save.
-5. Die angezeigte Adresse (`https://NAME.github.io/turnier/`) in Supabase unter Authentication > URL Configuration als Site URL und Redirect URL eintragen.
+Deine Dateien `config.js`, `datenschutz.html` und `links.json` bleiben unverändert und werden nicht überschrieben.
 
-## C. Erster Start
-1. Seite öffnen, registrieren, Link in der E-Mail bestätigen.
-2. Supabase SQL Editor: `update profile set rolle='admin' where email='deine@mail.de';`
-3. Seite neu laden. Unter Verwaltung Turnier, Disziplinen und Zeitfenster anlegen.
+## B. Neuinstallation
+1. **Supabase** (supabase.com): neues Projekt, Region Frankfurt. SQL Editor: kompletten Inhalt von `schema.sql` einmal ausführen.
+2. Authentication: E-Mail-Bestätigung an, Passwort-Mindestlänge 12, eigener E-Mail-Versand (SMTP), Site URL und Redirect URL auf die GitHub-Pages-Adresse setzen.
+3. Edge Functions: neue Funktion `benutzer` im Editor anlegen, Inhalt von `benutzer-funktion.ts` einfügen, „Verify JWT“ ausschalten, Deploy.
+4. **GitHub**: neues öffentliches Repository, alle Dateien hochladen (auch die aus `nur-bei-neuinstallation`, dort zuerst `config.js` ausfüllen). Die Datei `.github/workflows/linkcheck.yml` über „Create new file“ mit dem vollständigen Pfad anlegen. Settings > Pages: Branch `main`, Ordner `/ (root)`.
+5. Seite öffnen, registrieren, Link in der E-Mail bestätigen. Dann im SQL Editor: `update profile set rolle='admin' where email='deine@mail.de';`
+6. Als Admin unter Verwaltung Verein und Landesverband eintragen, Wettkampf, Disziplinen und Zeitfenster anlegen.
+7. `datenschutz.html` ausfüllen, Verträge zur Auftragsverarbeitung abschließen.
 
-## Update von Version 4
-Nur `update-v5.sql` im SQL Editor ausführen und `index.html` in GitHub ersetzen. `config.js` behalten.
-
-## Update von Version 5
-`update-v6.sql` ausführen; `index.html`, `supabase.js`, `datenschutz.html` hochladen. `config.js` behalten.
-
-## DSGVO vor dem Start
-- `datenschutz.html` ausfüllen und prüfen lassen, Impressum prüfen.
-- Auftragsverarbeitungsvertrag (DPA) mit Supabase und dem Mailanbieter abschließen; Verzeichnis der Verarbeitungstätigkeiten ergänzen.
-- Löschfrist festlegen. Zwei-Faktor-Anmeldung für die Supabase- und GitHub-Konten aktivieren.
-
-## Betrieb
-- Kostenlose Supabase-Projekte pausieren nach längerer Inaktivität. Vor jedem Turnier im Dashboard prüfen.
-- Turnierplan regelmäßig als CSV sichern, Datenschutzerklärung veröffentlichen.
+## Hinweise
+- Der Katalog enthält nur einen geprüften Grundbestand an BDS-Disziplinen. Weitere BDS- und DSB-Disziplinen importierst du unter Verwaltung > Katalog importieren.
+- `links.json` enthält Links des BDS Landesverbands 4. Andere Verbände ersetzen sie durch eigene Links.
+- Sportjahr = Kalenderjahr. Anmeldungen, die vor Update 14 entstanden sind, zählen im Widget „Anmeldungen bis Fristende“ mit dem Tag des Updates.

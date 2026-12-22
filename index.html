@@ -1,6 +1,6 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://*.supabase.co">
-<link rel="icon" href="logo.svg" type="image/svg+xml"><title>Vereinsturniere</title><style>
+<link rel="icon" href="logo.svg" type="image/svg+xml"><title>Wettkampfportal</title><style>
 :root{color-scheme:light dark;--bg:#eef1f4;--k:#fff;--t:#14212e;--a:#2fb9a9}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1822;--k:#1a2735;--t:#e8eef4}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,sans-serif}
@@ -28,10 +28,29 @@ h2{font-size:1rem;text-transform:uppercase;letter-spacing:.06em;border-bottom:1p
 section{border:1px solid var(--l);border-top:2px solid var(--a);border-radius:2px;box-shadow:none}
 input,select,textarea,button,.schritte span,.balken{border-radius:2px}input,select,textarea{border-color:var(--l)}
 button{color:#07221e}label{font-size:.85rem}th,td{border-color:var(--l)}tr:first-child td{font-weight:700}
+
+:root{--nav:#dbe7ea}@media(prefers-color-scheme:dark){:root{--nav:#19262f}}
+header{padding-inline:1rem}
+.rahmen{display:grid;grid-template-columns:14.5rem minmax(0,1fr);min-height:72vh}
+nav{display:flex;flex-direction:column;flex-wrap:nowrap;gap:.15rem;max-width:none;margin:0;padding:1rem .6rem;background:var(--nav);border-right:1px solid var(--l)}
+nav button,nav button:not([aria-current]){margin:0;text-align:left;border-radius:4px;background:transparent;color:var(--t);font-weight:500}
+nav button:hover{background:#8883}nav button[aria-current]{background:var(--a);color:#07221e;font-weight:700}
+main{max-width:none;margin:0;padding:1rem 1.25rem}
+.leiste{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:0 0 1rem}.leiste select{width:auto;margin:0}.leiste button{margin:0}
+.widgets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1rem;align-items:start}
+.widget{padding:0;margin:0}.wkopf{display:flex;align-items:center;gap:.4rem;padding:.5rem .8rem;background:var(--nav);border-bottom:1px solid var(--l)}
+.wkopf h2{flex:1;margin:0;border:0;padding:0;font-size:.85rem}
+.wkopf button{margin:0;padding:.1rem .55rem;border-radius:3px;background:transparent;color:var(--t);border:1px solid var(--l);font-weight:400}
+.wkoerper{padding:1rem}.widget .held{box-shadow:none;margin:0 0 .8rem}.widget .balken{height:.5rem;margin:.1rem 0 .6rem}
+.gitter{stroke:var(--l);stroke-width:1}.achse{fill:var(--t);opacity:.7;font:11px system-ui,sans-serif}.wert{fill:var(--t);font:600 12px system-ui,sans-serif}
+.saeule{fill:var(--a)}.saeule.hell{opacity:.5}
+.linie{fill:none;stroke:var(--a);stroke-width:2.5}.punkt{fill:var(--a);stroke:var(--k);stroke-width:2}.schnitt{stroke:var(--a2);stroke-dasharray:5 4;stroke-width:1.5}
+@media(max-width:820px){.rahmen{grid-template-columns:1fr}nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--l);padding:.5rem}nav button{white-space:nowrap}main{padding:.8rem}}
+@media print{.rahmen{display:block}.widget{break-inside:avoid}}
 @media print{header,nav,footer,button,select,label,#meldung{display:none}body{background:#fff;color:#000}section{border-color:#999}section{box-shadow:none}input{border:0}}
 a{color:var(--a2)}
 </style></head><body>
-<header><img src="logo.svg" alt="Logo Zielscheibe"><div><h1>Vereinsturniere</h1><div id="wer"></div></div></header><nav id="nav"></nav><main><p id="meldung" role="status"></p><div id="seite"></div></main><footer><a href="datenschutz.html">Datenschutz</a></footer>
+<header><img src="logo.svg" alt="Logo Zielscheibe"><div><h1 id="kopf">Wettkampfportal</h1><div id="wer"></div></div></header><div class="rahmen"><nav id="nav"></nav><main><p id="meldung" role="status"></p><div id="seite"></div></main></div><footer><a href="datenschutz.html">Datenschutz</a></footer>
 <script>const eingeladen=location.hash.includes("type=invite");</script>
 <script src="supabase.js"></script><script src="config.js"></script>
 <script>if(typeof db==="undefined")document.getElementById("meldung").textContent="Start nicht möglich: config.js prüfen oder Internetverbindung testen.";</script>
@@ -51,7 +70,7 @@ const wahl=(label,liste)=>{const s=el('select');liste.forEach(([v,t])=>s.add(new
 const karte=(titel,...k)=>el('section',null,el('h2',titel),...k);
 const form=(titel,felder,text,fn)=>{const b=el('button',text),f=el('form',null,...felder,b);f.onsubmit=e=>{e.preventDefault();sicher(b,fn)};return karte(titel,f)};
 const tabelle=zeilen=>el('table',null,...zeilen.map(z=>el('tr',null,...z.map(c=>c instanceof Node?el('td',null,c):el('td',c)))));
-let ich,turnier,ansicht='dash';
+let cfg={verein:'',landesverband:''},ich,turnier,ansicht='dash';
 
 function anmeldeseite(){
  const[lm,m]=feld('E-Mail','email'),[lp,p]=feld('Passwort','password');
@@ -66,9 +85,11 @@ function anmeldeseite(){
 
 async function zeige(){
  if(reset)return;
+ cfg=(await db.from('einstellungen').select().single()).data||cfg;
+ $('kopf').textContent=cfg.verein||'Wettkampfportal';document.title=cfg.verein||'Wettkampfportal';
  const{data:{session}}=await db.auth.getSession();
  $('nav').replaceChildren();$('wer').textContent='';
- if(!session)return anmeldeseite();
+ if(!session){$('wer').textContent=cfg.landesverband;return anmeldeseite()}
  ich=await q(db.from('profile').select().eq('id',session.user.id).single());
  const chef=['admin','vorstand'].includes(ich.rolle),richter=chef||ich.rolle==='schiessleiter';
  $('wer').textContent=ich.vorname+' '+ich.nachname+', '+(ich.rolle==='schiessleiter'?'Schießleiter':ich.rolle);
@@ -77,13 +98,13 @@ async function zeige(){
  const ts=await q(db.from('turniere').select().order('frist',{ascending:false}));
  const t=ts.find(x=>x.id===turnier)||ts[0];turnier=t?.id;
  const[lt,s]=wahl('Turnier',ts.map(x=>[x.id,x.titel]));s.value=turnier;s.onchange=()=>{turnier=+s.value;sicher(s,zeige)};
- const teile=['nutzer','konto','hilfe','regelwerke','formulare','download'].includes(ansicht)?[]:[karte(t?'Frist: '+zeit(t.frist):'Noch kein Turnier angelegt',lt)];
+ const teile=['nutzer','konto','hilfe','regelwerke','formulare','download'].includes(ansicht)?[]:[karte(t?'Frist: '+zeit(t.frist)+(t.typ==='intern'?' · Vereinsintern':''):'Noch kein Turnier angelegt',lt,...(t?.beschreibung?[el('p',t.beschreibung+(t.ort?' · '+t.ort:''))]:[]))];
  if(ansicht==='start'&&t)await starts(t,teile);
  if(ansicht==='plan'&&chef&&t)await plan(teile);
  if(ansicht==='verwaltung'&&chef)await verwaltung(t,teile);
  if(ansicht==='nutzer'&&ich.rolle==='admin')await nutzer(teile);
- if(ansicht==='dash'&&t)await dashboard(t,teile);
- if(ansicht==='wertung'&&richter&&t)await wertung(teile);
+ if(ansicht==='dash')await dashboard(t,teile);
+ if(ansicht==='wertung'&&richter&&t)await wertung(teile,t);
  if(ansicht==='statistik'&&t)await statistik(teile);
  if(ansicht==='ergebnis'&&t)await ergebnisse(teile);
  if(ansicht==='download')await downloads(teile);
@@ -98,7 +119,7 @@ async function starts(t,teile){
  const meine=await q(db.from('anmeldungen').select('*,termine(start)').eq('turnier',t.id).eq('nutzer',ich.id));
  const frei=offen?[]:await q(db.rpc('freie_termine',{t:t.id}));
  teile.push(karte('Meine Starts',...meine.map(a=>{
-  const d=el('div',null,el('h3',a.disziplin+', '+a.waffe+' ('+a.kaliber+')'),el('p',status(a)+(a.termine?' Termin: '+zeit(a.termine.start):'')));
+  const d=el('div',null,el('h3',a.disziplin+(a.waffe==='–'?'':', '+a.waffe+' ('+a.kaliber+')')),el('p',status(a)+(a.termine?' Termin: '+zeit(a.termine.start):'')));
   if(offen)d.append(knopf('Abmelden vom Start',async()=>{await q(db.from('anmeldungen').delete().eq('id',a.id));await zeige()}));
   else{const[l,s]=wahl('Freie Termine',frei.filter(x=>x.frei>0).map(x=>[x.id,zeit(x.start)+' (frei: '+x.frei+')']));
    d.append(l,knopf('Termin buchen',async()=>{await q(db.rpc('buchen',{a:a.id,s:+s.value}));await zeige();melde('Gebucht.')}))}
@@ -107,14 +128,14 @@ async function starts(t,teile){
  const dz=await gewaehlt(t.id);
  if(!dz.length){teile.push(karte('Neuer Start',el('p','Für dieses Turnier sind noch keine Disziplinen freigegeben.')));return}
  const[ld,d]=wahl('Disziplin',dz.map(x=>[x.nr,bez(x)])),[lw,w]=feld('Waffe'),[lart,art]=wahl('Waffenart',[['kurz','Kurzwaffe'],['lang','Langwaffe']]),[lk,k]=wahl('Kaliber',[]),[lfr,fr]=feld('Kaliber frei eingeben');
- const[lkl,kl]=wahl('Klasse',KLASSEN.map(x=>[x,x])),[lve,ve]=feld('Verein','text',meine.find(x=>x.verein)?.verein||'');ve.maxLength=100;
+ const[lkl,kl]=wahl('Klasse',(t.klassen||KLASSEN).map(x=>[x,x])),[lve,ve]=feld('Verein','text',meine.find(x=>x.verein)?.verein||cfg.verein||'');ve.maxLength=100;
  w.maxLength=80;fr.maxLength=40;fr.required=false;lfr.hidden=true;
  const KAL={kurz:['.22 lr','.25 ACP','.32 S&W long','.32 ACP','.380 ACP (9 mm kurz)','9 mm Luger','.38 Special','.357 Magnum','.357 SIG','.40 S&W','10 mm Auto','.44 Special','.44 Magnum','.45 ACP','.45 Colt','.454 Casull','.460 S&W Magnum','.480 Ruger','.50 AE','.500 S&W Magnum'],
   lang:['.22 lr','.22 WMR','.22 Hornet','.223 Rem / 5,56x45','.243 Win','6,5 Creedmoor','6,5x55 SE','.270 Win','7 mm-08 Rem','7x57','7,62x39','.30-30 Win','.300 Blackout','.308 Win / 7,62x51']};
  const fuelle=()=>{k.replaceChildren();[...KAL[art.value],'Anderes'].forEach(x=>k.add(new Option(x==='Anderes'?'Anderes Kaliber …':x,x)));zeigeFrei()};
  const zeigeFrei=()=>{lfr.hidden=k.value!=='Anderes';fr.required=!lfr.hidden};
  art.onchange=fuelle;k.onchange=zeigeFrei;fuelle();
- teile.push(form('Neuer Start',[ld,lkl,lart,lw,lve,lk,lfr],'Verbindlich anmelden',async()=>{await q(db.from('anmeldungen').insert({turnier:t.id,disziplin:d.value,waffe:w.value,kaliber:(k.value==='Anderes'?fr.value.trim():k.value),verein:ve.value.trim(),klasse:kl.value}));await zeige();melde('Angemeldet.')}));
+ teile.push(form('Neuer Start',[ld,lkl,...(t.waffe_pflicht?[lart,lw]:[]),lve,...(t.waffe_pflicht?[lk,lfr]:[])],'Verbindlich anmelden',async()=>{await q(db.from('anmeldungen').insert({turnier:t.id,disziplin:d.value,waffe:t.waffe_pflicht?w.value:'–',kaliber:t.waffe_pflicht?(k.value==='Anderes'?fr.value.trim():k.value):'–',verein:ve.value.trim(),klasse:kl.value}));await zeige();melde('Angemeldet.')}));
 }
 
 async function plan(teile){
@@ -134,27 +155,158 @@ function punktefeld(a){const i=el('input');i.type='number';i.min=0;i.step='0.01'
  i.onchange=()=>sicher(i,async()=>{await q(db.rpc('setze_ergebnis',{a:a.id,p:i.value===''?null:+i.value}));melde('Ergebnis gespeichert.')});return i}
 const summe=(l,f)=>l.reduce((n,x)=>n+Number(x[f]),0);
 async function gehe(ziel,id){ansicht=ziel;melde('');await zeige();if(id)$(id)?.scrollIntoView({behavior:'smooth'})}
-async function dashboard(t,teile){
+const SVGNS='http://www.w3.org/2000/svg';
+const sv=(tag,attr,...kinder)=>{const e=document.createElementNS(SVGNS,tag);for(const k in attr)e.setAttribute(k,attr[k]);e.append(...kinder);return e};
+function saeulen(daten,beschreibung){ // daten: [{label,wert,hell}]
+ const B=Math.max(daten.length,3)*58,max=Math.max(1,...daten.map(d=>d.wert)),svg=sv('svg',{viewBox:'0 0 '+B+' 190',role:'img','aria-label':beschreibung});
+ svg.style.cssText='width:100%;height:auto;max-height:15rem';
+ [[0,0],[1,max]].forEach(([f,w])=>{const y=150-f*120;svg.append(sv('line',{x1:30,x2:B,y1:y,y2:y,class:'gitter'}),sv('text',{x:26,y:y+4,class:'achse','text-anchor':'end'},String(w)))});
+ const feld=(B-44)/daten.length;
+ daten.forEach((d,i)=>{const x=40+i*feld+(feld-30)/2,h=d.wert/max*120;
+  svg.append(sv('rect',{x,y:150-h,width:30,height:d.wert?Math.max(h,2):0,rx:3,class:'saeule'+(d.hell?' hell':'')}),
+   sv('text',{x:x+15,y:145-h,class:'wert','text-anchor':'middle'},String(d.wert)),sv('text',{x:x+15,y:168,class:'achse','text-anchor':'middle'},d.label))});
+ return svg}
+async function wMein(t){
+ const box=el('div');if(!t)return el('p','Noch kein Wettkampf angelegt.');
  const meine=await q(db.from('anmeldungen').select('*,termine(start)').eq('turnier',t.id).eq('nutzer',ich.id));
  const offen=new Date(t.frist)>new Date();
  meine.sort((a,b)=>(a.termine?.start||'9').localeCompare(b.termine?.start||'9'));
  for(const a of meine){
   const schritte=el('div',null,...[['Angemeldet',true],['Termin',!!a.termine],['Gewertet',a.ergebnis!=null]].map(([n,ja])=>{const x=el('span',(ja?'✓ ':'')+n);if(ja)x.className='ja';return x}));schritte.className='schritte';
   const weiter=a.ergebnis!=null?knopf('Zur Rangliste',()=>gehe('ergebnis')):knopf(offen?'Meine Anmeldung ansehen':a.termine?'Termin ändern':'Jetzt Termin buchen',()=>gehe('start','a'+a.id));
-  const k=el('section',null,schritte,el('h3',a.disziplin+' · '+a.waffe),el('p',a.ergebnis!=null?'Dein Ergebnis: '+a.ergebnis+' Punkte':a.termine?'Dein Wettkampf: '+zeit(a.termine.start):offen?'Termine buchbar ab '+zeit(t.frist):'Noch kein Termin gebucht'),weiter);
-  k.className='held';teile.push(k);
- }
- if(!meine.length)teile.push(karte('Dein Wettkampf',el('p',offen?'Du bist noch nicht angemeldet.':'Die Anmeldefrist ist vorbei.'),...(offen?[knopf('Jetzt anmelden',()=>gehe('start'))]:[])));
- else if(offen)teile.push(knopf('Weitere Disziplin anmelden',()=>gehe('start')));
+  const k=el('section',null,schritte,el('h3',a.disziplin+(a.waffe==='–'?'':' · '+a.waffe)),el('p',a.ergebnis!=null?'Dein Ergebnis: '+a.ergebnis+' '+(t.einheit||'Punkte'):a.termine?'Dein Wettkampf: '+zeit(a.termine.start):offen?'Termine buchbar ab '+zeit(t.frist):'Noch kein Termin gebucht'),weiter);
+  k.className='held';box.append(k)}
+ if(!meine.length)box.append(el('p',offen?'Du bist noch nicht angemeldet.':'Die Anmeldefrist ist vorbei.'),...(offen?[knopf('Jetzt anmelden',()=>gehe('start'))]:[]));
+ else if(offen)box.append(knopf('Weitere Disziplin anmelden',()=>gehe('start')));
+ return box}
+async function wJahr(){
+ const l=await q(db.from('anmeldungen').select('turnier,termine(start),turniere(frist)').eq('nutzer',ich.id));
+ const proT=new Map();
+ l.forEach(a=>{const d=new Date(a.termine?.start||a.turniere.frist),alt=proT.get(a.turnier);if(!alt||d<alt)proT.set(a.turnier,d)});
+ const jahre={};proT.forEach(d=>jahre[d.getFullYear()]=(jahre[d.getFullYear()]||0)+1);
+ const jetzt=new Date().getFullYear(),daten=[];
+ for(let j=jetzt-4;j<=jetzt;j++)daten.push({label:String(j),wert:jahre[j]||0,hell:j!==jetzt});
+ return el('div',null,saeulen(daten,'Wettkämpfe pro Sportjahr'),el('p','Dieses Sportjahr: '+(jahre[jetzt]||0)+' Wettkämpfe. Sportjahr = Kalenderjahr; gezählt werden Wettkämpfe mit deiner Anmeldung (Datum: gebuchter Termin, sonst Fristende).'))}
+async function wPlatz(){
+ const l=await meineErg();
+ if(!l.length)return el('p','Sobald Ergebnisse von dir eingetragen sind, siehst du hier deine Platzierungen.');
+ const jahre=[...new Set(l.map(x=>new Date(x.datum).getFullYear()))].sort((a,b)=>b-a);
+ const[ls,s]=wahl('Sportjahr',jahre.map(j=>[j,j])),box=el('div');
+ const zeichne=()=>{const z=l.filter(x=>new Date(x.datum).getFullYear()===+s.value);
+  const n=f=>z.filter(x=>x.platz!=null&&f(x.platz)).length;
+  const daten=[['1.',p=>p===1],['2.',p=>p===2],['3.',p=>p===3],['4–10',p=>p>=4&&p<=10],['ab 11',p=>p>=11]].map(([label,f])=>({label,wert:n(f)}));
+  const liste=z.map(x=>{const b=el('div');b.className='balken';b.style.width=Math.max(x.platz?(x.teilnehmer-x.platz+1)/x.teilnehmer*100:0,4)+'%';
+   return el('div',null,el('p',(x.platz?({1:'🥇',2:'🥈',3:'🥉'}[x.platz]||'')+' Platz '+x.platz+' von '+x.teilnehmer:x.vermerk)+' · '+x.titel+' · '+(x.verband==='Individuell'?x.dname:x.disziplin)+' ('+x.klasse+')'),b)});
+  box.replaceChildren(saeulen(daten,'Platzierungen im Sportjahr '+s.value),el('p','Wertungen im Sportjahr '+s.value+': '+z.length),...liste,el('p','Legende: Säulen = Anzahl der Platzierungen. Balken = Position im Teilnehmerfeld (voll = Platz 1).'))};
+ s.onchange=zeichne;zeichne();return el('div',null,ls,box)}
+const FARBEN=['#2fb9a9','#3b82c4','#7bd0c4','#1f6f8b','#8fb8e8','#4aa38c','#a8d8cf'];
+function torte(daten,beschr){
+ const sum=daten.reduce((a,d)=>a+d.wert,0)||1,svg=sv('svg',{viewBox:'0 0 230 120',role:'img','aria-label':beschr});svg.style.cssText='width:100%;height:auto;max-height:14rem';
+ const P=w=>[60+50*Math.cos(w),60+50*Math.sin(w)];let w0=-Math.PI/2;
+ daten.forEach((d,i)=>{const f=FARBEN[i%FARBEN.length],w1=w0+d.wert/sum*2*Math.PI;
+  if(daten.length===1)svg.append(sv('circle',{cx:60,cy:60,r:50,fill:f}));
+  else{const[x0,y0]=P(w0),[x1,y1]=P(w1);svg.append(sv('path',{d:'M60 60L'+x0+' '+y0+'A50 50 0 '+(w1-w0>Math.PI?1:0)+' 1 '+x1+' '+y1+'Z',fill:f,stroke:'var(--k)','stroke-width':1}))}
+  w0=w1;svg.append(sv('rect',{x:125,y:12+i*15,width:9,height:9,fill:f,rx:2}),sv('text',{x:139,y:20+i*15,class:'achse'},(d.label.length>20?d.label.slice(0,19)+'…':d.label)+': '+d.wert))});
+ return svg}
+function linie(punkte,beschr,schnitt){
+ const n=punkte.length,B=Math.max(n,4)*52,w=punkte.map(p=>p.wert),min=Math.min(...w),max=Math.max(...w),span=max-min||1;
+ const y=v=>max===min?85:140-(v-min)/span*100,x=i=>44+(n===1?0:i*(B-70)/(n-1)),svg=sv('svg',{viewBox:'0 0 '+B+' 190',role:'img','aria-label':beschr});svg.style.cssText='width:100%;height:auto;max-height:15rem';
+ [...new Set([min,max])].forEach(v=>svg.append(sv('line',{x1:34,x2:B,y1:y(v),y2:y(v),class:'gitter'}),sv('text',{x:30,y:y(v)+4,class:'achse','text-anchor':'end'},String(Math.round(v*10)/10))));
+ if(schnitt!=null&&n>1)svg.append(sv('line',{x1:34,x2:B,y1:y(schnitt),y2:y(schnitt),class:'schnitt'}));
+ svg.append(sv('polyline',{points:punkte.map((p,i)=>x(i)+','+y(p.wert)).join(' '),class:'linie'}));
+ const schritt=Math.ceil(n/10);punkte.forEach((p,i)=>svg.append(sv('circle',{cx:x(i),cy:y(p.wert),r:4,class:'punkt'}),sv('text',{x:x(i),y:172,class:'achse','text-anchor':'middle'},i%schritt===0?p.label:'')));
+ return svg}
+const kurz=d=>new Date(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',timeZone:'Europe/Berlin'});
+const besser=(x,y,w)=>w==='niedrig'?x<y:x>y,rund=v=>Math.round(v*10)/10;
+let ergCache=null;const meineErg=()=>ergCache||(ergCache=q(db.rpc('meine_ergebnisse')));
+const keine=t=>el('p',t);
+async function wNaechster(){
+ const l=await q(db.from('anmeldungen').select('disziplin,termine(start),turniere(titel)').eq('nutzer',ich.id).not('termin','is',null));
+ const z=l.filter(a=>a.termine&&new Date(a.termine.start)>new Date()).sort((a,b)=>a.termine.start.localeCompare(b.termine.start));
+ if(!z.length)return keine('Kein gebuchter Termin in der Zukunft. Termine buchst du unter „Meine Starts“, sobald die Anmeldefrist vorbei ist.');
+ const a=z[0],ms=new Date(a.termine.start)-Date.now(),tage=Math.floor(ms/864e5),std=Math.floor(ms%864e5/36e5);
+ const g=el('p',(tage>0?tage+' Tage ':'')+std+' Std.');g.className='zahl';
+ return el('div',null,g,el('p',zeit(a.termine.start)+' · '+a.turniere.titel+' · '+a.disziplin),knopf('Zu meinen Starts',()=>gehe('start')))}
+async function wVerlauf(){
+ const l=(await meineErg()).filter(x=>x.punkte!=null);
+ if(!l.length)return keine('Noch keine Ergebnisse vorhanden.');
+ const dis=[...new Set(l.map(x=>x.disziplin))],[ls,s]=wahl('Disziplin',dis.map(d=>{const x=l.find(y=>y.disziplin===d);return[d,x.verband==='Individuell'?x.dname:d+' '+x.dname]})),box=el('div');
+ const zeichne=()=>{const z=l.filter(x=>x.disziplin===s.value).sort((a,b)=>a.datum.localeCompare(b.datum)),w=z.map(x=>Number(x.punkte)),sn=w.reduce((a,b)=>a+b,0)/w.length,best=z[0].wertung==='niedrig'?Math.min(...w):Math.max(...w);
+  box.replaceChildren(linie(z.map(x=>({label:kurz(x.datum),wert:Number(x.punkte)})),'Ergebnisverlauf',sn),el('p','Bestwert: '+best+' '+z[0].einheit+' · Durchschnitt: '+rund(sn)+' · Wertungen: '+z.length+' (gestrichelt = Durchschnitt)'))};
+ s.onchange=zeichne;zeichne();return el('div',null,ls,box)}
+async function wBest(){
+ const l=(await meineErg()).filter(x=>x.punkte!=null),m=new Map();
+ l.forEach(x=>{const alt=m.get(x.disziplin);if(!alt||besser(Number(x.punkte),Number(alt.punkte),x.wertung))m.set(x.disziplin,x)});
+ if(!m.size)return keine('Noch keine Ergebnisse vorhanden.');
+ return el('div',null,tabelle([['Disziplin','Bestleistung','Wann'],...[...m.values()].slice(0,10).map(x=>[x.verband==='Individuell'?x.dname:x.disziplin,x.punkte+' '+x.einheit,kurz(x.datum)+' · '+x.titel])]))}
+async function wZehner(){
+ const l=(await meineErg()).filter(x=>x.zehner!=null).sort((a,b)=>a.datum.localeCompare(b.datum));
+ if(!l.length)return keine('Noch keine 10er erfasst.');
+ const sum=f=>l.reduce((a,x)=>a+(x[f]||0),0),z=sum('zehner'),i=sum('innenzehner');
+ return el('div',null,saeulen(l.slice(-8).map(x=>({label:kurz(x.datum),wert:x.zehner})),'10er je Wertung'),el('p','Ø 10er je Wertung: '+rund(z/l.length)+' · Ø Innenzehner: '+rund(i/l.length)+' · Anteil Innenzehner an den 10ern: '+(z?Math.round(i/z*100):0)+' %'))}
+async function wDisz(){
+ const l=await q(db.from('anmeldungen').select('disziplin').eq('nutzer',ich.id));
+ if(!l.length)return keine('Noch keine Anmeldungen.');
+ const m={};l.forEach(a=>m[a.disziplin]=(m[a.disziplin]||0)+1);
+ const e=Object.entries(m).sort((a,b)=>b[1]-a[1]),top=e.slice(0,6).map(([label,wert])=>({label,wert})),rest=e.slice(6).reduce((a,x)=>a+x[1],0);
+ if(rest)top.push({label:'Andere',wert:rest});
+ return torte(top,'Meine Disziplinen')}
+async function wVerein(){
+ const jahr=new Date().getFullYear(),l=await q(db.rpc('vereinsranking',{jahr}));
+ if(!l.length)return keine('Noch keine Wertungen deines Vereins im Sportjahr '+jahr+'. Der Verein wird aus deiner letzten Anmeldung übernommen.');
+ const max=Math.max(1,...l.map(x=>x.gold+x.silber+x.bronze));
+ return el('div',null,el('p','Sportjahr '+jahr+': Podestplätze je Vereinsmitglied'),...l.map(x=>{const n=x.gold+x.silber+x.bronze,b=el('div');b.className='balken';b.style.width=Math.max(n/max*100,3)+'%';
+  return el('div',null,el('p',(x.vorname+' '+x.nachname).trim()+': 🥇'+x.gold+' 🥈'+x.silber+' 🥉'+x.bronze+' · '+x.wertungen+' Wertungen'),b)}))}
+async function wAuslastung(t){
+ if(!t)return keine('Noch kein Wettkampf angelegt.');
+ const l=await q(db.rpc('auslastung',{t:t.id}));
+ if(!l.length)return keine('Für diesen Wettkampf gibt es noch keine Zeitfenster.');
+ const pl=l.reduce((a,x)=>a+Number(x.plaetze),0),bl=l.reduce((a,x)=>a+Number(x.belegt),0);
+ return el('div',null,saeulen(l.slice(0,12).map(x=>({label:kurz(x.tag),wert:Number(x.belegt)})),'Belegte Plätze je Tag'),el('p','Belegt: '+bl+' von '+pl+' Plätzen ('+Math.round(bl/pl*100)+' %). Säulen = belegte Plätze je Tag.'))}
+async function wAnmeldeverlauf(t){
+ if(!t)return keine('Noch kein Wettkampf angelegt.');
+ const l=await q(db.rpc('anmeldeverlauf',{t:t.id}));
+ if(!l.length)return keine('Noch keine Anmeldungen.');
+ let s=0;const p=l.map(x=>({label:kurz(x.tag),wert:s+=Number(x.anzahl)}));
+ return el('div',null,linie(p,'Anmeldungen bis Fristende'),el('p','Bisher '+s+' Starts. Fristende: '+zeit(t.frist)+'. Die Linie zeigt die Summe aller Anmeldungen.'))}
+async function wOffen(t){
+ if(!t)return keine('Noch kein Wettkampf angelegt.');
+ const r=(await q(db.rpc('offene_ergebnisse',{t:t.id})))[0]||{gesamt:0,bewertet:0,termin_vorbei:0},g=Number(r.gesamt),b=Number(r.bewertet),v=Number(r.termin_vorbei);
+ if(!g)return keine('Noch keine Starts vorhanden.');
+ const bar=el('div');bar.className='balken';bar.style.width=Math.max(b/g*100,2)+'%';
+ return el('div',null,el('p',b+' von '+g+' Starts gewertet ('+Math.round(b/g*100)+' %).'),bar,el('p',v?'⚠️ '+v+' Starts mit vergangenem Termin warten noch auf ein Ergebnis.':'Keine überfälligen Ergebnisse.'),knopf('Ergebnisse eintragen',()=>gehe('wertung')))}
+const RICHTER=['admin','vorstand','schiessleiter'];
+const WIDGETS={wettkampf:['Mein Wettkampf',wMein],naechster:['Nächster Termin',wNaechster],jahr:['Wettkämpfe pro Sportjahr',wJahr],platz:['Platzierungen im Sportjahr',wPlatz],
+ verlauf:['Ergebnisverlauf',wVerlauf],bestwerte:['Persönliche Bestleistungen',wBest],zehner:['10er und Innenzehner',wZehner],disziplinen:['Meine Disziplinen',wDisz],verein:['Vereinsranking (Podestplätze)',wVerein],
+ offen:['Offene Ergebnisse',wOffen,true],auslastung:['Auslastung der Zeitfenster',wAuslastung,true],anmeldeverlauf:['Anmeldungen bis Fristende',wAnmeldeverlauf,true]};
+let ordnen=false;
+const tausche=(a,i,j)=>{if(j<0||j>=a.length)return a;const n=[...a];[n[i],n[j]]=[n[j],n[i]];return n};
+async function dashboard(t,teile){
+ const richter=RICHTER.includes(ich.rolle),darf=id=>WIDGETS[id]&&(!WIDGETS[id][2]||richter);ergCache=null;
+ const ids=(Array.isArray(ich.widgets)?ich.widgets:['wettkampf','naechster','jahr','platz',...(richter?['offen','auslastung']:[])]).filter(darf);
+ const speichern=async neu=>{await q(db.rpc('setze_widgets',{w:neu}));ich.widgets=neu;await zeige()};
+ const frei=Object.keys(WIDGETS).filter(x=>darf(x)&&!ids.includes(x));
+ const[,sel]=wahl('',[['','Widget hinzufügen …'],...frei.map(x=>[x,WIDGETS[x][0]])]);sel.setAttribute('aria-label','Widget hinzufügen');sel.disabled=!frei.length;
+ sel.onchange=()=>sicher(sel,async()=>{if(sel.value)await speichern([...ids,sel.value])});
+ const bar=el('div',null,sel,knopf(ordnen?'Fertig':'Reihenfolge ändern',async()=>{ordnen=!ordnen;await zeige()}));bar.className='leiste';
+ const raster=el('div');raster.className='widgets';
+ const inhalte=await Promise.all(ids.map(id=>WIDGETS[id][1](t).catch(e=>el('p','Dieses Widget konnte nicht geladen werden: '+(e.message||'Fehler')))));
+ ids.forEach((id,i)=>{
+  const titel=WIDGETS[id][0],kopf=el('div',null,el('h2',titel));kopf.className='wkopf';
+  if(ordnen){const hoch=knopf('▲',()=>speichern(tausche(ids,i,i-1))),runter=knopf('▼',()=>speichern(tausche(ids,i,i+1)));hoch.title='Nach oben';runter.title='Nach unten';kopf.append(hoch,runter)}
+  const weg=knopf('✕',()=>speichern(ids.filter(x=>x!==id)));weg.title='Widget entfernen';weg.setAttribute('aria-label',titel+' entfernen');kopf.append(weg);
+  const w=el('section',null,kopf,Object.assign(el('div',null,inhalte[i]),{className:'wkoerper'}));w.className='widget';raster.append(w)});
+ if(!ids.length)raster.append(el('p','Keine Widgets ausgewählt. Wähle oben ein Widget aus.'));
+ teile.push(bar,raster);
 }
-async function wertung(teile){
+async function wertung(teile,t){
  const l=await q(db.rpc('startliste',{t:turnier}));
  const[ls,such]=feld('Schütze oder Disziplin suchen','search');such.required=false;
  const zeilen=l.map(a=>{
   const zahl=(label,wert,step)=>{const i=el('input');i.type='number';i.min=0;i.step=step;i.inputMode='decimal';i.value=wert??'';i.required=false;i.setAttribute('aria-label',label+' für '+a.vorname+' '+a.nachname);return[el('label',label,i),i]};
-  const[lp,p]=zahl('Punkte',a.ergebnis,'0.01'),[lz,z]=zahl('10er',a.zehner,'1'),[li,ii]=zahl('Innenzehner (i-10er)',a.innenzehner,'1'),[lv,v]=wahl('Vermerk',[['','kein Vermerk'],['DQ','Disqualifiziert (DQ)'],['Abbruch','Abbruch']]);v.value=a.vermerk||'';
-  return karte(a.nachname+', '+a.vorname,el('p',a.disziplin+' · '+(a.klasse||'ohne Klasse')+' · '+a.waffe+' ('+a.kaliber+') · '+(a.start?zeit(a.start):'ohne Termin')),lp,lz,li,lv,knopf('Speichern',async()=>{
-   if(p.value===''&&!v.value)throw new Error('Bitte Punkte eingeben oder einen Vermerk wählen.');
+  const[lp,p]=zahl(t.einheit||'Punkte',a.ergebnis,'0.01'),[lz,z]=zahl('10er',a.zehner,'1'),[li,ii]=zahl('Innenzehner (i-10er)',a.innenzehner,'1'),[lv,v]=wahl('Vermerk',[['','kein Vermerk'],['DQ','Disqualifiziert (DQ)'],['Abbruch','Abbruch']]);v.value=a.vermerk||'';
+  return karte(a.nachname+', '+a.vorname,el('p',a.disziplin+' · '+(a.klasse||'ohne Klasse')+(a.waffe==='–'?'':' · '+a.waffe+' ('+a.kaliber+')')+' · '+(a.start?zeit(a.start):'ohne Termin')),lp,lz,li,lv,knopf('Speichern',async()=>{
+   if(p.value===''&&!v.value)throw new Error('Bitte ein Ergebnis eingeben oder einen Vermerk wählen.');
    const n=x=>x.value===''?null:+x.value;
    await q(db.rpc('setze_ergebnis',{a:a.id,p:n(p),z:n(z),i:n(ii),v:v.value||null}));melde('Gespeichert: '+a.vorname+' '+a.nachname)}))});
  such.oninput=()=>zeilen.forEach(k=>k.hidden=!k.textContent.toLowerCase().includes(such.value.toLowerCase()));
@@ -172,9 +324,9 @@ async function ergebnisse(teile){
 }
 const slug=s=>s.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'liste';
 const laden=src=>new Promise((ok,nein)=>{const s=el('script');s.src=src;s.onload=ok;s.onerror=()=>nein(new Error('Datei '+src+' fehlt im Repository.'));document.head.append(s)});
-async function pdf(titel,zeilen,name){
+async function pdf(t,zeilen,name){
  if(!window.ergebnisPdf){await laden('jspdf.umd.min.js');await laden('jspdf.plugin.autotable.min.js');await laden('pdf.js')}
- ergebnisPdf.erzeuge(window.jspdf.jsPDF,titel,zeilen).save(name+'.pdf');
+ ergebnisPdf.erzeuge(window.jspdf.jsPDF,t.titel,zeilen,{verein:cfg.verein,einheit:t.einheit}).save(name+'.pdf');
 }
 async function downloads(teile){
  const ids=(await q(db.rpc('turniere_mit_ergebnissen'))).map(x=>x.turnier);
@@ -183,8 +335,8 @@ async function downloads(teile){
  for(const t of ts){
   const l=await q(db.rpc('ergebnisse',{t:t.id}));
   const dis=[...new Map(l.map(x=>[x.disziplin,x])).values()].sort((a,b)=>a.disziplin.localeCompare(b.disziplin,'de',{numeric:true}));
-  teile.push(karte(t.titel,knopf('Gesamte Ergebnisliste (PDF)',()=>pdf(t.titel,l,'ergebnisse-'+slug(t.titel))),
-   ...dis.map(x=>el('p',null,knopf('PDF',()=>pdf(t.titel,l.filter(y=>y.disziplin===x.disziplin),'ergebnisse-'+slug(t.titel)+'-'+slug(x.disziplin))),' '+bez({verband:x.verband,nr:x.disziplin,name:x.dname})))));
+  teile.push(karte(t.titel,knopf('Gesamte Ergebnisliste (PDF)',()=>pdf(t,l,'ergebnisse-'+slug(t.titel))),
+   ...dis.map(x=>el('p',null,knopf('PDF',()=>pdf(t,l.filter(y=>y.disziplin===x.disziplin),'ergebnisse-'+slug(t.titel)+'-'+slug(x.disziplin))),' '+bez({verband:x.verband,nr:x.disziplin,name:x.dname})))));
  }
  teile.push(el('p','Die Listen enthalten alle bisher eingetragenen Ergebnisse (Stand: Zeitpunkt des Downloads).'));
 }
@@ -204,7 +356,7 @@ async function disziplinen(t,teile){
  const katalog=[];for(let von=0;;von+=1000){const s=await q(db.from('disziplinen').select().order('nr').range(von,von+999));katalog.push(...s);if(s.length<1000)break}
  const da=await gewaehlt(t.id),ids=new Set(da.map(x=>x.nr));
  const zuordnen=async nrn=>{await q(db.from('turnier_disziplinen').upsert(nrn.map(n=>({turnier:t.id,disziplin:n})),{ignoreDuplicates:true}));await zeige();melde(nrn.length+' Disziplin(en) freigegeben.')};
- const[lv,v]=wahl('Vorauswahl',['BDS','Individuell'].map(x=>[x,x])),feldbereich=el('div');
+ const[lv,v]=wahl('Vorauswahl',['BDS','DSB','Individuell'].map(x=>[x,x])),feldbereich=el('div');
  const bau=()=>{
   if(v.value==='Individuell'){const[l,n]=feld('Name der eigenen Disziplin');n.maxLength=80;
    feldbereich.replaceChildren(l,knopf('Anlegen und freigeben',async()=>{const name=n.value.trim();if(!name)throw new Error('Bitte einen Namen eingeben.');const nr='Intern: '+name;
@@ -221,20 +373,20 @@ async function disziplinen(t,teile){
  v.onchange=bau;bau();
  teile.push(karte('Disziplinen für '+t.titel,lv,feldbereich,el('h3','Freigegeben ('+da.length+')'),
   tabelle(da.map(x=>[bez(x),knopf('Entfernen',async()=>{await q(db.from('turnier_disziplinen').delete().eq('turnier',t.id).eq('disziplin',x.nr));await zeige()})]))));
- const ta=el('textarea');ta.rows=6;
- teile.push(karte('BDS-Katalog importieren',el('label','Zeilen aus der Kennziffernliste einfügen, z. B. „1101 / 1001 25m Pistole“',ta),
+ const[li,iv]=wahl('Verband',[['BDS','BDS'],['DSB','DSB']]),ta=el('textarea');ta.rows=6;
+ teile.push(karte('Katalog importieren',li,el('label','Zeilen aus der Kennziffernliste einfügen, z. B. „1101 / 1001 25m Pistole“ (BDS) oder „1.10 Luftgewehr“ (DSB)',ta),
   knopf('Importieren',async()=>{const neu=new Map();let fehl=0;
    for(const z of ta.value.split('\n').map(z=>z.trim()).filter(Boolean)){
-    const m=z.match(/^(\d{4,5})(?:\s*\/\s*(\d{4,5}))?[\s;|:]+(.+)$/);
+    const m=z.match(/^(\d{4,5}|\d{1,2}\.\d{2})(?:\s*\/\s*(\d{4,5}))?[\s;|:]+(.+)$/);
     if(!m){fehl++;continue}
-    for(const nr of [m[1],m[2]].filter(Boolean))neu.set(nr,{nr,name:m[3].replace(/[|;\t]+/g,' ').trim(),verband:'BDS'})}
+    for(const nr of [m[1],m[2]].filter(Boolean))neu.set(nr,{nr,name:m[3].replace(/[|;\t]+/g,' ').trim(),verband:iv.value})}
    if(!neu.size)throw new Error('Keine Zeile erkannt. Jede Zeile muss mit der Kennziffer beginnen.');
    await q(db.from('disziplinen').upsert([...neu.values()]));await zeige();melde(neu.size+' importiert, '+fehl+' Zeile(n) nicht erkannt.')})));
 }
 async function dokumente(teile){
  const a=await fetch('links.json',{cache:'no-cache'});if(!a.ok)throw new Error('links.json fehlt.');
  const d=await a.json(),f=ansicht==='formulare';
- teile.push(karte(f?'Formulare (BDS Landesverband 4)':'BDS-Regelwerke',
+ teile.push(karte(f?'Formulare'+(cfg.landesverband?' ('+cfg.landesverband+')':''):'Regelwerke und Dokumente',
   ...d[ansicht].map(l=>el('p',null,Object.assign(el('a',l.t),{href:l.u,target:'_blank',rel:'noopener'}),l.ok===false?' ⚠️ zuletzt nicht erreichbar':'')),
   el('p','Links zuletzt geprüft: '+new Date(d.stand).toLocaleDateString('de-DE')+'. Maßgeblich ist die Fassung des Verbands.')));
 }
@@ -243,6 +395,7 @@ function hilfe(teile){
  teile.push(karte('Hilfe zur Bedienung',
   punkt('Wie melde ich mich an?','Unter „Meine Starts“ Disziplin, Waffe und Kaliber eintragen. Für jede Disziplin einzeln anmelden.'),
   punkt('Wie buche ich einen Termin?','Nach Ende der Anmeldefrist unter „Meine Starts“ ein freies Zeitfenster wählen. Du kannst es später ändern, solange es in der Zukunft liegt.'),
+  punkt('Dashboard anpassen','Über „Widget hinzufügen“ wählst du, was du sehen möchtest. Mit „✕“ entfernst du ein Widget, mit „Reihenfolge ändern“ verschiebst du es. Die Auswahl wird in deinem Konto gespeichert.'),
   punkt('Ergebnislisten als PDF','Unter „Ergebnis-PDFs“ erscheint eine Liste, sobald das erste Ergebnis eingetragen ist: gesamt oder je Disziplin, sortiert nach Disziplin und Klasse.'),
   punkt('Passwort vergessen?','Abmelden, E-Mail eintragen und „Passwort vergessen“ wählen.'),
   ...(['admin','vorstand','schiessleiter'].includes(ich.rolle)?[punkt('Ergebnisse als Schießleiter eingeben','Reiter „Ergebnisse eintragen“: Namen suchen, Punkte eintippen, „Speichern“ antippen.')]:[]),
@@ -250,8 +403,16 @@ function hilfe(teile){
   ...(ich.rolle==='admin'?[punkt('Rollen vergeben','Unter „Benutzer“ die Rolle wählen. Die eigene Rolle kann nicht geändert werden.')]:[])));
 }
 async function verwaltung(t,teile){
- const[ln,n]=feld('Name'),[lf,f]=feld('Anmeldefrist','datetime-local');
- teile.push(form('Neues Turnier',[ln,lf],'Turnier anlegen',async()=>{turnier=(await q(db.from('turniere').insert({titel:n.value,frist:new Date(f.value).toISOString()}).select().single())).id;await zeige();melde('Angelegt.')}));
+ if(ich.rolle==='admin'){const[lv,v]=feld('Verein','text',cfg.verein),[ll,l]=feld('Landesverband','text',cfg.landesverband);v.required=l.required=false;
+  teile.push(form('Verein und Verband',[lv,ll],'Speichern',async()=>{await q(db.from('einstellungen').update({verein:v.value.trim(),landesverband:l.value.trim()}).eq('id',1));await zeige();melde('Gespeichert.')}))}
+ const[ln,n]=feld('Name'),[lf,f]=feld('Anmeldefrist','datetime-local'),[lty,ty]=wahl('Art',[['offiziell','Offizieller Wettkampf (Verbandsdisziplinen)'],['intern','Vereinsinterne Veranstaltung (frei gestaltbar)']]);
+ const[lb,be]=feld('Beschreibung (optional)'),[lo,ort]=feld('Ort (optional)'),[lw,wt]=wahl('Wertung',[['hoch','Höchster Wert gewinnt (z. B. Punkte, Treffer)'],['niedrig','Niedrigster Wert gewinnt (z. B. Zeit)']]),[le,ei]=feld('Einheit des Ergebnisses','text','Punkte'),[lk,kl]=feld('Klassen, mit Komma getrennt (leer = „Offen“)');
+ const wp=el('input');wp.type='checkbox';wp.checked=true;wp.style.width='auto';const lwp=el('label',null,wp,' Waffe und Kaliber abfragen');
+ [be,ort,kl].forEach(x=>x.required=false);be.maxLength=500;ei.maxLength=20;
+ const intern=[lb,lo,lw,le,lk,lwp],umschalten=()=>intern.forEach(x=>x.hidden=ty.value!=='intern');ty.onchange=umschalten;umschalten();
+ teile.push(form('Neuer Wettkampf',[ln,lty,lf,...intern],'Anlegen',async()=>{
+  const i=ty.value==='intern',klassen=i?kl.value.split(',').map(x=>x.trim()).filter(Boolean):[];
+  turnier=(await q(db.from('turniere').insert({titel:n.value.trim(),frist:new Date(f.value).toISOString(),typ:ty.value,...(i?{beschreibung:be.value.trim()||null,ort:ort.value.trim()||null,wertung:wt.value,einheit:ei.value.trim()||'Punkte',waffe_pflicht:wp.checked,klassen:klassen.length?klassen:['Offen']}:{})}).select().single())).id;await zeige();melde('Angelegt.')}));
  if(!t)return;
  const F=[['Von','date',''],['Bis','date',''],['Wochentage (2=Di, 4=Do)','text','2,4'],['Beginn','time','17:00'],['Ende','time','21:00'],['Minuten je Fenster','number','60'],['Plätze je Fenster','number','4']].map(x=>feld(...x));
  teile.push(form('Zeitfenster für '+t.titel,F.map(x=>x[0]),'Erzeugen',async()=>{const[von,bis,tage,ab,ende,m,p]=F.map(x=>x[1].value);
