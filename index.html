@@ -23,8 +23,8 @@ body{background:var(--bg) linear-gradient(#8881 1px,transparent 1px) 0 0/24px 24
 header{display:flex;gap:1rem;align-items:center;background:#16252f;border-bottom:3px solid var(--a);padding-block:1rem}
 header img{width:4rem;height:4rem;flex:none}
 h1,h2,nav button,th,label,.zahl,.schritte,#wer{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
-h1{font-size:1.5rem;text-transform:uppercase;letter-spacing:.08em}#wer{font-size:.85rem;opacity:.75}
-h2{font-size:1rem;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--l);padding-bottom:.4rem;margin-top:0}
+h1{font-size:1.5rem;text-transform:none;letter-spacing:.02em}#wer{font-size:.85rem;opacity:.75}
+h2{font-size:1rem;text-transform:none;letter-spacing:.02em;border-bottom:1px solid var(--l);padding-bottom:.4rem;margin-top:0}
 section{border:1px solid var(--l);border-top:2px solid var(--a);border-radius:2px;box-shadow:none}
 input,select,textarea,button,.schritte span,.balken{border-radius:2px}input,select,textarea{border-color:var(--l)}
 button{color:#07221e}label{font-size:.85rem}th,td{border-color:var(--l)}tr:first-child td{font-weight:700}
@@ -92,7 +92,7 @@ async function zeige(){
  if(!session){$('wer').textContent=cfg.landesverband;return anmeldeseite()}
  ich=await q(db.from('profile').select().eq('id',session.user.id).single());
  const chef=['admin','vorstand'].includes(ich.rolle),richter=chef||ich.rolle==='schiessleiter';
- $('wer').textContent=ich.vorname+' '+ich.nachname+', '+(ich.rolle==='schiessleiter'?'Schießleiter':ich.rolle);
+ $('wer').textContent=((ich.vorname+' '+ich.nachname).trim()||ich.email)+', '+(ich.rolle==='schiessleiter'?'Schießleiter':ich.rolle);
  const reiter=[['dash','Dashboard'],['start','Meine Starts'],['ergebnis','Ergebnisse'],['download','Ergebnis-PDFs'],['statistik','Statistik'],...(richter?[['wertung','Ergebnisse eintragen']]:[]),...(chef?[['plan','Turnierplan'],['verwaltung','Verwaltung']]:[]),...(ich.rolle==='admin'?[['nutzer','Benutzer']]:[]),['regelwerke','Regelwerke'],['formulare','Formulare'],['konto','Mein Konto'],['hilfe','Hilfe']];
  $('nav').append(...reiter.map(([id,t])=>{const b=knopf(t,async()=>{ansicht=id;melde('');await zeige()});if(id===ansicht)b.setAttribute('aria-current','page');return b}),knopf('Abmelden',()=>q(db.auth.signOut())));
  const ts=await q(db.from('turniere').select().order('frist',{ascending:false}));
