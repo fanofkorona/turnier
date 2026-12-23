@@ -341,10 +341,19 @@ async function downloads(teile){
  teile.push(el('p','Die Listen enthalten alle bisher eingetragenen Ergebnisse (Stand: Zeitpunkt des Downloads).'));
 }
 function konto(teile){
+ const[lvn,vn]=feld('Vorname','text',ich.vorname||''),[lnn,nn]=feld('Nachname','text',ich.nachname||'');vn.maxLength=nn.maxLength=60;
+ teile.push(form('Meine Daten',[lvn,lnn],'Namen speichern',async()=>{await q(db.rpc('setze_name',{v:vn.value,n:nn.value}));await zeige();melde('Name gespeichert.')}));
+ const[lem,em]=feld('Neue E-Mail-Adresse','email');em.maxLength=120;
+ teile.push(form('E-Mail-Adresse ändern',[el('p','Aktuell: '+ich.email+'. Du bekommst einen Bestätigungslink. Die Änderung gilt erst nach der Bestätigung, je nach Einstellung an beiden Adressen.'),lem],'Änderung anfordern',async()=>{
+  await q(db.auth.updateUser({email:em.value.trim()},{emailRedirectTo:location.origin+location.pathname}));em.value='';melde('Bestätigungs-E-Mail verschickt. Bitte den Link öffnen.')}));
+ const[lp1,p1]=feld('Neues Passwort (mind. 12 Zeichen)','password'),[lp2,p2]=feld('Neues Passwort wiederholen','password');p1.minLength=p2.minLength=12;p1.autocomplete=p2.autocomplete='new-password';
+ teile.push(form('Passwort ändern',[lp1,lp2],'Passwort ändern',async()=>{
+  if(p1.value!==p2.value)throw new Error('Die Passwörter stimmen nicht überein.');
+  await q(db.auth.updateUser({password:p1.value}));p1.value=p2.value='';melde('Passwort geändert.')}));
  const h=el('input');h.type='checkbox';h.checked=!!ich.anonym;h.style.width='auto';
  h.onchange=()=>sicher(h,async()=>{await q(db.rpc('setze_anonym',{wert:h.checked}));ich.anonym=h.checked;melde('Gespeichert.')});
  let ok=false;
- teile.push(karte('Mein Konto',el('p',ich.email),el('label',null,h,' Meinen Namen in Ranglisten verbergen'),
+ teile.push(karte('Datenschutz',el('label',null,h,' Meinen Namen in Ranglisten verbergen'),
   knopf('Meine Daten herunterladen',async()=>{const starts=await q(db.from('anmeldungen').select('*,turniere(titel),termine(start)').eq('nutzer',ich.id));
    const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({profil:ich,starts},null,2)],{type:'application/json'}));a.download='meine-daten.json';a.click()}),
   knopf('Konto und alle Daten löschen',async()=>{if(!ok){ok=true;return melde('Das ist endgültig. Zum Löschen nochmal klicken.')}
@@ -454,6 +463,9 @@ async function nutzer(teile){
   if(error){const x=await error.context?.json?.().catch(()=>null);throw new Error(x?.fehler||'Funktion „benutzer“ nicht erreichbar.')}
   await zeige();melde(art.value==='einladen'?'Einladung verschickt.':'Konto angelegt.')}));
  const l=await q(db.from('profile').select().order('nachname'));
+ const[lbs,bs]=wahl('Benutzer',l.map(x=>[x.id,(x.nachname||x.vorname?(x.nachname||'')+', '+(x.vorname||'')+' ('+x.email+')':x.email)])),[lbv,bv]=feld('Vorname'),[lbn,bn]=feld('Nachname');bv.maxLength=bn.maxLength=60;
+ const fuelle=()=>{const x=l.find(y=>y.id===bs.value);bv.value=x?.vorname||'';bn.value=x?.nachname||''};bs.onchange=fuelle;fuelle();
+ teile.push(form('Benutzerdaten ändern',[lbs,lbv,lbn],'Speichern',async()=>{await q(db.rpc('admin_setze_name',{u:bs.value,v:bv.value,n:bn.value}));await zeige();melde('Gespeichert.')}));
  teile.push(karte('Benutzer und Rollen',tabelle(l.map(u=>{const[,s]=wahl('',['teilnehmer','schiessleiter','vorstand','admin'].map(r=>[r,r]));s.value=u.rolle;s.disabled=u.id===ich.id;
   s.onchange=()=>sicher(s,async()=>{await q(db.rpc('setze_rolle',{u:u.id,r:s.value}));melde('Rolle geändert.')});return[u.nachname+', '+u.vorname,u.email,s]}))));
 }
