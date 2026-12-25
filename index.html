@@ -45,7 +45,29 @@ main{max-width:none;margin:0;padding:1rem 1.25rem}
 .gitter{stroke:var(--l);stroke-width:1}.achse{fill:var(--t);opacity:.7;font:11px system-ui,sans-serif}.wert{fill:var(--t);font:600 12px system-ui,sans-serif}
 .saeule{fill:var(--a)}.saeule.hell{opacity:.5}
 .linie{fill:none;stroke:var(--a);stroke-width:2.5}.punkt{fill:var(--a);stroke:var(--k);stroke-width:2}.schnitt{stroke:var(--a2);stroke-dasharray:5 4;stroke-width:1.5}
-@media(max-width:820px){.rahmen{grid-template-columns:1fr}nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--l);padding:.5rem}nav button{white-space:nowrap}main{padding:.8rem}}
+h1{text-wrap:balance}.start .zeile{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}.start .zeile p{margin:.2rem 0;flex:1 1 10rem}.start .zeile button{margin:0}
+.eingabe{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;align-items:end}.eingabe2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem;align-items:end}
+.eingabe label,.eingabe2 label{margin:0;font-size:.78rem}.eingabe input,.eingabe2 select{margin:.15rem 0 .1rem;padding:.5rem}.eingabe2 button{margin:0 0 .1rem}
+.kurz{display:none}.schnell button{padding:.35rem .7rem;font-size:.85rem;margin:.15rem}.tagzeile label{margin:0}
+#meldung:empty{display:none}nav:empty{display:none}.rahmen:has(nav:empty){grid-template-columns:minmax(0,1fr)}
+.turnierwahl{margin:0 0 .8rem;max-width:30rem}.turnierwahl label{margin:0;font-size:.78rem;opacity:.8}.turnierwahl select{margin:.15rem 0 .3rem}.turnierwahl p{margin:0;font-size:.85rem}
+.start{padding:.55rem 0;border-bottom:1px solid var(--l)}.start:last-child{border-bottom:0}.start h3{margin:.1rem 0 .3rem;font-size:1rem}.start p{margin:.3rem 0}
+.start .schritte{gap:.3rem}.start .schritte span{font-size:.72rem;padding:.05rem .5rem}.start button{margin:.2rem 0 0;padding:.4rem .9rem;font-size:.9rem}
+.platzzeile p{margin:.1rem 0;font-size:.85rem}.platzzeile .balken{height:.35rem;margin:.1rem 0 .45rem}.mehr{margin:.4rem 0 0;font-size:.85rem;padding:.35rem .8rem}
+.tagzeile{display:grid;grid-template-columns:9rem minmax(0,1fr) minmax(0,1fr);gap:.4rem;align-items:center}
+input,select,textarea{min-width:0}
+@media(pointer:coarse){.wkopf button{min-width:2.4rem;min-height:2.4rem}button{min-height:2.4rem}}
+@media(max-width:820px){
+ header{padding:.55rem .8rem;gap:.7rem}header img{width:2.6rem;height:2.6rem}h1{font-size:1.05rem;letter-spacing:.01em}#wer{font-size:.72rem}
+ .rahmen{grid-template-columns:minmax(0,1fr);min-height:0;align-content:start}
+ nav{position:sticky;top:0;z-index:30;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--l);padding:.4rem .5rem;gap:.25rem;-webkit-overflow-scrolling:touch}
+ nav button{white-space:nowrap;padding:.4rem .8rem;font-size:.9rem;flex:none}
+ main{padding:.6rem;min-width:0}section{padding:.8rem;margin:.6rem 0}.widget{padding:0}.wkopf{padding:.3rem .5rem .3rem .7rem}.wkoerper{padding:.7rem}
+ #meldung{top:3.1rem;z-index:25;margin:0 0 .5rem;padding:.3rem 0}.widgets{gap:.6rem}h2{font-size:.92rem}
+ .leiste{flex-wrap:nowrap;gap:.4rem;margin-bottom:.6rem}.leiste select{flex:1 1 0;min-width:0;padding:.5rem}.leiste button{white-space:nowrap;padding:.5rem .8rem;font-size:.85rem}
+ .tagzeile{grid-template-columns:3.6rem minmax(0,1fr) minmax(0,1fr);gap:.3rem}.voll{display:none}.kurz{display:inline}.tagzeile input{margin:.1rem 0;padding:.45rem .3rem}
+ input:not([type=checkbox]),select{min-height:2.4rem} td,th{padding:.3rem .5rem;font-size:.85rem}footer{padding:.6rem}.widget .wkoerper p{font-size:.85rem;margin:.4rem 0}.widget .zahl{font-size:1.6rem;margin:0}.widget label{font-size:.8rem;margin:.2rem 0}.widget select{margin:.1rem 0 .5rem;padding:.5rem}
+}
 @media print{.rahmen{display:block}.widget{break-inside:avoid}}
 @media print{header,nav,footer,button,select,label,#meldung{display:none}body{background:#fff;color:#000}section{border-color:#999}section{box-shadow:none}input{border:0}}
 a{color:var(--a2)}
@@ -97,8 +119,8 @@ async function zeige(){
  $('nav').append(...reiter.map(([id,t])=>{const b=knopf(t,async()=>{ansicht=id;melde('');await zeige()});if(id===ansicht)b.setAttribute('aria-current','page');return b}),knopf('Abmelden',()=>q(db.auth.signOut())));
  const ts=await q(db.from('turniere').select().order('frist',{ascending:false}));
  const t=ts.find(x=>x.id===turnier)||ts[0];turnier=t?.id;
- const[lt,s]=wahl('Turnier',ts.map(x=>[x.id,x.titel]));s.value=turnier;s.onchange=()=>{turnier=+s.value;sicher(s,zeige)};
- const teile=['nutzer','konto','hilfe','regelwerke','formulare','download'].includes(ansicht)?[]:[karte(t?'Frist: '+zeit(t.frist)+(t.typ==='intern'?' · Vereinsintern':''):'Noch kein Turnier angelegt',lt,...(t?.beschreibung?[el('p',t.beschreibung+(t.ort?' · '+t.ort:''))]:[]))];
+ const[lt,s]=wahl('Wettkampf',ts.map(x=>[x.id,x.titel]));s.value=turnier;s.onchange=()=>{turnier=+s.value;sicher(s,zeige)};
+ const teile=['nutzer','konto','hilfe','regelwerke','formulare','download'].includes(ansicht)?[]:[Object.assign(el('div',null,lt,el('p',t?'Frist: '+zeit(t.frist)+(t.typ==='intern'?' · Vereinsintern':'')+(t.beschreibung?' · '+t.beschreibung:'')+(t.ort?' · '+t.ort:''):'Noch kein Turnier angelegt')),{className:'turnierwahl'})];
  if(ansicht==='start'&&t)await starts(t,teile);
  if(ansicht==='plan'&&chef&&t)await plan(teile);
  if(ansicht==='verwaltung'&&chef)await verwaltung(t,teile);
@@ -119,9 +141,10 @@ async function starts(t,teile){
  const meine=await q(db.from('anmeldungen').select('*,termine(start)').eq('turnier',t.id).eq('nutzer',ich.id));
  const frei=offen?[]:await q(db.rpc('freie_termine',{t:t.id}));
  teile.push(karte('Meine Starts',...meine.map(a=>{
-  const d=el('div',null,el('h3',a.disziplin+(a.waffe==='–'?'':', '+a.waffe+' ('+a.kaliber+')')),el('p',status(a)+(a.termine?' Termin: '+zeit(a.termine.start):'')));
+  const d=el('div',null,el('h3',a.disziplin+(a.waffe==='–'?'':', '+a.waffe+' ('+a.kaliber+')')),el('p',status(a)+(a.termine?' · Termin: '+zeit(a.termine.start):'')));
+  d.className='start';
   if(offen)d.append(knopf('Abmelden vom Start',async()=>{await q(db.from('anmeldungen').delete().eq('id',a.id));await zeige()}));
-  else{const[l,s]=wahl('Freie Termine',frei.filter(x=>x.frei>0).map(x=>[x.id,zeit(x.start)+' (frei: '+x.frei+')']));
+  else if(a.ergebnis==null&&!a.vermerk){const[l,s]=wahl('Freie Termine',frei.filter(x=>x.frei>0).map(x=>[x.id,zeit(x.start)+' (frei: '+x.frei+')']));
    d.append(l,knopf('Termin buchen',async()=>{await q(db.rpc('buchen',{a:a.id,s:+s.value}));await zeige();melde('Gebucht.')}))}
   d.id='a'+a.id;return d}),legende()));
  if(!offen)return;
@@ -158,24 +181,27 @@ async function gehe(ziel,id){ansicht=ziel;melde('');await zeige();if(id)$(id)?.s
 const SVGNS='http://www.w3.org/2000/svg';
 const sv=(tag,attr,...kinder)=>{const e=document.createElementNS(SVGNS,tag);for(const k in attr)e.setAttribute(k,attr[k]);e.append(...kinder);return e};
 function saeulen(daten,beschreibung){ // daten: [{label,wert,hell}]
- const B=Math.max(daten.length,3)*58,max=Math.max(1,...daten.map(d=>d.wert)),svg=sv('svg',{viewBox:'0 0 '+B+' 190',role:'img','aria-label':beschreibung});
- svg.style.cssText='width:100%;height:auto;max-height:15rem';
- [[0,0],[1,max]].forEach(([f,w])=>{const y=150-f*120;svg.append(sv('line',{x1:30,x2:B,y1:y,y2:y,class:'gitter'}),sv('text',{x:26,y:y+4,class:'achse','text-anchor':'end'},String(w)))});
- const feld=(B-44)/daten.length;
- daten.forEach((d,i)=>{const x=40+i*feld+(feld-30)/2,h=d.wert/max*120;
-  svg.append(sv('rect',{x,y:150-h,width:30,height:d.wert?Math.max(h,2):0,rx:3,class:'saeule'+(d.hell?' hell':'')}),
-   sv('text',{x:x+15,y:145-h,class:'wert','text-anchor':'middle'},String(d.wert)),sv('text',{x:x+15,y:168,class:'achse','text-anchor':'middle'},d.label))});
+ const n=Math.max(daten.length,4),B=n*46+30,max=Math.max(1,...daten.map(d=>d.wert)),svg=sv('svg',{viewBox:'0 0 '+B+' 140',role:'img','aria-label':beschreibung});
+ svg.style.cssText='width:100%;height:auto;max-height:11rem';
+ [[0,0],[1,max]].forEach(([f,w])=>{const y=108-f*80;svg.append(sv('line',{x1:26,x2:B,y1:y,y2:y,class:'gitter'}),sv('text',{x:22,y:y+4,class:'achse','text-anchor':'end'},String(w)))});
+ const feld=(B-34)/daten.length;
+ daten.forEach((d,i)=>{const x=32+i*feld+(feld-26)/2,h=d.wert/max*80;
+  svg.append(sv('rect',{x,y:108-h,width:26,height:d.wert?Math.max(h,2):0,rx:3,class:'saeule'+(d.hell?' hell':'')}),...(d.wert?[sv('text',{x:x+13,y:104-h,class:'wert','text-anchor':'middle'},String(d.wert))]:[]),sv('text',{x:x+13,y:126,class:'achse','text-anchor':'middle'},d.label))});
  return svg}
+const mitMehr=(eintraege,n,wort)=>{const k=el('div',null,...eintraege);if(eintraege.length<=n)return k;
+ eintraege.slice(n).forEach(e=>e.hidden=true);const b=el('button','Alle '+eintraege.length+' '+wort+' anzeigen');b.type='button';b.className='mehr';let offen=false;
+ b.onclick=()=>{offen=!offen;eintraege.slice(n).forEach(e=>e.hidden=!offen);b.textContent=offen?'Weniger anzeigen':'Alle '+eintraege.length+' '+wort+' anzeigen'};k.append(b);return k};
 async function wMein(t){
- const box=el('div');if(!t)return el('p','Noch kein Wettkampf angelegt.');
+ if(!t)return el('p','Noch kein Wettkampf angelegt.');
  const meine=await q(db.from('anmeldungen').select('*,termine(start)').eq('turnier',t.id).eq('nutzer',ich.id));
  const offen=new Date(t.frist)>new Date();
  meine.sort((a,b)=>(a.termine?.start||'9').localeCompare(b.termine?.start||'9'));
- for(const a of meine){
+ const eintraege=meine.map(a=>{
   const schritte=el('div',null,...[['Angemeldet',true],['Termin',!!a.termine],['Gewertet',a.ergebnis!=null]].map(([n,ja])=>{const x=el('span',(ja?'✓ ':'')+n);if(ja)x.className='ja';return x}));schritte.className='schritte';
-  const weiter=a.ergebnis!=null?knopf('Zur Rangliste',()=>gehe('ergebnis')):knopf(offen?'Meine Anmeldung ansehen':a.termine?'Termin ändern':'Jetzt Termin buchen',()=>gehe('start','a'+a.id));
-  const k=el('section',null,schritte,el('h3',a.disziplin+(a.waffe==='–'?'':' · '+a.waffe)),el('p',a.ergebnis!=null?'Dein Ergebnis: '+a.ergebnis+' '+(t.einheit||'Punkte'):a.termine?'Dein Wettkampf: '+zeit(a.termine.start):offen?'Termine buchbar ab '+zeit(t.frist):'Noch kein Termin gebucht'),weiter);
-  k.className='held';box.append(k)}
+  const weiter=a.ergebnis!=null?knopf('Zur Rangliste',()=>gehe('ergebnis')):knopf(offen?'Anmeldung ansehen':a.termine?'Termin ändern':'Termin buchen',()=>gehe('start','a'+a.id));
+  const k=el('div',null,el('h3',a.disziplin+(a.waffe==='–'?'':' · '+a.waffe)),schritte,Object.assign(el('div',null,el('p',a.ergebnis!=null?'Dein Ergebnis: '+a.ergebnis+' '+(t.einheit||'Punkte'):a.termine?'Dein Wettkampf: '+zeit(a.termine.start):offen?'Termine buchbar ab '+zeit(t.frist):'Noch kein Termin gebucht'),weiter),{className:'zeile'}));
+  k.className='start';return k});
+ const box=el('div',null,mitMehr(eintraege,3,'Starts'));
  if(!meine.length)box.append(el('p',offen?'Du bist noch nicht angemeldet.':'Die Anmeldefrist ist vorbei.'),...(offen?[knopf('Jetzt anmelden',()=>gehe('start'))]:[]));
  else if(offen)box.append(knopf('Weitere Disziplin anmelden',()=>gehe('start')));
  return box}
@@ -186,7 +212,7 @@ async function wJahr(){
  const jahre={};proT.forEach(d=>jahre[d.getFullYear()]=(jahre[d.getFullYear()]||0)+1);
  const jetzt=new Date().getFullYear(),daten=[];
  for(let j=jetzt-4;j<=jetzt;j++)daten.push({label:String(j),wert:jahre[j]||0,hell:j!==jetzt});
- return el('div',null,saeulen(daten,'Wettkämpfe pro Sportjahr'),el('p','Dieses Sportjahr: '+(jahre[jetzt]||0)+' Wettkämpfe. Sportjahr = Kalenderjahr; gezählt werden Wettkämpfe mit deiner Anmeldung (Datum: gebuchter Termin, sonst Fristende).'))}
+ return el('div',null,saeulen(daten,'Wettkämpfe pro Sportjahr'),el('p','Dieses Sportjahr: '+(jahre[jetzt]||0)+((jahre[jetzt]||0)===1?' Wettkampf':' Wettkämpfe')+' (Kalenderjahr; Datum = gebuchter Termin, sonst Fristende).'))}
 async function wPlatz(){
  const l=await meineErg();
  if(!l.length)return el('p','Sobald Ergebnisse von dir eingetragen sind, siehst du hier deine Platzierungen.');
@@ -196,12 +222,12 @@ async function wPlatz(){
   const n=f=>z.filter(x=>x.platz!=null&&f(x.platz)).length;
   const daten=[['1.',p=>p===1],['2.',p=>p===2],['3.',p=>p===3],['4–10',p=>p>=4&&p<=10],['ab 11',p=>p>=11]].map(([label,f])=>({label,wert:n(f)}));
   const liste=z.map(x=>{const b=el('div');b.className='balken';b.style.width=Math.max(x.platz?(x.teilnehmer-x.platz+1)/x.teilnehmer*100:0,4)+'%';
-   return el('div',null,el('p',(x.platz?({1:'🥇',2:'🥈',3:'🥉'}[x.platz]||'')+' Platz '+x.platz+' von '+x.teilnehmer:x.vermerk)+' · '+x.titel+' · '+(x.verband==='Individuell'?x.dname:x.disziplin)+' ('+x.klasse+')'),b)});
-  box.replaceChildren(saeulen(daten,'Platzierungen im Sportjahr '+s.value),el('p','Wertungen im Sportjahr '+s.value+': '+z.length),...liste,el('p','Legende: Säulen = Anzahl der Platzierungen. Balken = Position im Teilnehmerfeld (voll = Platz 1).'))};
+   const r=el('div',null,el('p',(x.platz?({1:'🥇',2:'🥈',3:'🥉'}[x.platz]||'')+' Platz '+x.platz+' von '+x.teilnehmer:x.vermerk)+' · '+x.titel+' · '+(x.verband==='Individuell'?x.dname:x.disziplin)+' ('+x.klasse+')'),b);r.className='platzzeile';return r});
+  box.replaceChildren(saeulen(daten,'Platzierungen im Sportjahr '+s.value),el('p','Wertungen im Sportjahr '+s.value+': '+z.length),mitMehr(liste,3,'Wertungen'),el('p','Legende: Säulen = Anzahl der Platzierungen. Balken = Position im Teilnehmerfeld (voll = Platz 1).'))};
  s.onchange=zeichne;zeichne();return el('div',null,ls,box)}
 const FARBEN=['#2fb9a9','#3b82c4','#7bd0c4','#1f6f8b','#8fb8e8','#4aa38c','#a8d8cf'];
 function torte(daten,beschr){
- const sum=daten.reduce((a,d)=>a+d.wert,0)||1,svg=sv('svg',{viewBox:'0 0 230 120',role:'img','aria-label':beschr});svg.style.cssText='width:100%;height:auto;max-height:14rem';
+ const sum=daten.reduce((a,d)=>a+d.wert,0)||1,svg=sv('svg',{viewBox:'0 0 230 120',role:'img','aria-label':beschr});svg.style.cssText='width:100%;height:auto;max-height:9rem';
  const P=w=>[60+50*Math.cos(w),60+50*Math.sin(w)];let w0=-Math.PI/2;
  daten.forEach((d,i)=>{const f=FARBEN[i%FARBEN.length],w1=w0+d.wert/sum*2*Math.PI;
   if(daten.length===1)svg.append(sv('circle',{cx:60,cy:60,r:50,fill:f}));
@@ -209,12 +235,12 @@ function torte(daten,beschr){
   w0=w1;svg.append(sv('rect',{x:125,y:12+i*15,width:9,height:9,fill:f,rx:2}),sv('text',{x:139,y:20+i*15,class:'achse'},(d.label.length>20?d.label.slice(0,19)+'…':d.label)+': '+d.wert))});
  return svg}
 function linie(punkte,beschr,schnitt){
- const n=punkte.length,B=Math.max(n,4)*52,w=punkte.map(p=>p.wert),min=Math.min(...w),max=Math.max(...w),span=max-min||1;
- const y=v=>max===min?85:140-(v-min)/span*100,x=i=>44+(n===1?0:i*(B-70)/(n-1)),svg=sv('svg',{viewBox:'0 0 '+B+' 190',role:'img','aria-label':beschr});svg.style.cssText='width:100%;height:auto;max-height:15rem';
- [...new Set([min,max])].forEach(v=>svg.append(sv('line',{x1:34,x2:B,y1:y(v),y2:y(v),class:'gitter'}),sv('text',{x:30,y:y(v)+4,class:'achse','text-anchor':'end'},String(Math.round(v*10)/10))));
- if(schnitt!=null&&n>1)svg.append(sv('line',{x1:34,x2:B,y1:y(schnitt),y2:y(schnitt),class:'schnitt'}));
+ const n=punkte.length,B=Math.max(n,4)*46+30,w=punkte.map(p=>p.wert),min=Math.min(...w),max=Math.max(...w),span=max-min||1;
+ const y=v=>max===min?62:100-(v-min)/span*62,x=i=>40+(n===1?0:i*(B-60)/(n-1)),svg=sv('svg',{viewBox:'0 0 '+B+' 140',role:'img','aria-label':beschr});svg.style.cssText='width:100%;height:auto;max-height:11rem';
+ [...new Set([min,max])].forEach(v=>svg.append(sv('line',{x1:30,x2:B,y1:y(v),y2:y(v),class:'gitter'}),sv('text',{x:26,y:y(v)+4,class:'achse','text-anchor':'end'},String(Math.round(v*10)/10))));
+ if(schnitt!=null&&n>1)svg.append(sv('line',{x1:30,x2:B,y1:y(schnitt),y2:y(schnitt),class:'schnitt'}));
  svg.append(sv('polyline',{points:punkte.map((p,i)=>x(i)+','+y(p.wert)).join(' '),class:'linie'}));
- const schritt=Math.ceil(n/10);punkte.forEach((p,i)=>svg.append(sv('circle',{cx:x(i),cy:y(p.wert),r:4,class:'punkt'}),sv('text',{x:x(i),y:172,class:'achse','text-anchor':'middle'},i%schritt===0?p.label:'')));
+ const schritt=Math.ceil(n/6);punkte.forEach((p,i)=>svg.append(sv('circle',{cx:x(i),cy:y(p.wert),r:4,class:'punkt'}),sv('text',{x:x(i),y:128,class:'achse','text-anchor':'middle'},i%schritt===0?p.label:'')));
  return svg}
 const kurz=d=>new Date(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',timeZone:'Europe/Berlin'});
 const besser=(x,y,w)=>w==='niedrig'?x<y:x>y,rund=v=>Math.round(v*10)/10;
@@ -255,8 +281,8 @@ async function wVerein(){
  const jahr=new Date().getFullYear(),l=await q(db.rpc('vereinsranking',{jahr}));
  if(!l.length)return keine('Noch keine Wertungen deines Vereins im Sportjahr '+jahr+'. Der Verein wird aus deiner letzten Anmeldung übernommen.');
  const max=Math.max(1,...l.map(x=>x.gold+x.silber+x.bronze));
- return el('div',null,el('p','Sportjahr '+jahr+': Podestplätze je Vereinsmitglied'),...l.map(x=>{const n=x.gold+x.silber+x.bronze,b=el('div');b.className='balken';b.style.width=Math.max(n/max*100,3)+'%';
-  return el('div',null,el('p',(x.vorname+' '+x.nachname).trim()+': 🥇'+x.gold+' 🥈'+x.silber+' 🥉'+x.bronze+' · '+x.wertungen+' Wertungen'),b)}))}
+ return el('div',null,el('p','Sportjahr '+jahr+': Podestplätze je Vereinsmitglied'),mitMehr(l.map(x=>{const n=x.gold+x.silber+x.bronze,b=el('div');b.className='balken';b.style.width=Math.max(n/max*100,3)+'%';
+  const r=el('div',null,el('p',(x.vorname+' '+x.nachname).trim()+': 🥇'+x.gold+' 🥈'+x.silber+' 🥉'+x.bronze+' · '+x.wertungen+' Wertungen'),b);r.className='platzzeile';return r}),4,'Mitglieder'))}
 async function wAuslastung(t){
  if(!t)return keine('Noch kein Wettkampf angelegt.');
  const l=await q(db.rpc('auslastung',{t:t.id}));
@@ -304,11 +330,11 @@ async function wertung(teile,t){
  const[ls,such]=feld('Schütze oder Disziplin suchen','search');such.required=false;
  const zeilen=l.map(a=>{
   const zahl=(label,wert,step)=>{const i=el('input');i.type='number';i.min=0;i.step=step;i.inputMode='decimal';i.value=wert??'';i.required=false;i.setAttribute('aria-label',label+' für '+a.vorname+' '+a.nachname);return[el('label',label,i),i]};
-  const[lp,p]=zahl(t.einheit||'Punkte',a.ergebnis,'0.01'),[lz,z]=zahl('10er',a.zehner,'1'),[li,ii]=zahl('Innenzehner (i-10er)',a.innenzehner,'1'),[lv,v]=wahl('Vermerk',[['','kein Vermerk'],['DQ','Disqualifiziert (DQ)'],['Abbruch','Abbruch']]);v.value=a.vermerk||'';
-  return karte(a.nachname+', '+a.vorname,el('p',a.disziplin+' · '+(a.klasse||'ohne Klasse')+(a.waffe==='–'?'':' · '+a.waffe+' ('+a.kaliber+')')+' · '+(a.start?zeit(a.start):'ohne Termin')),lp,lz,li,lv,knopf('Speichern',async()=>{
+  const[lp,p]=zahl(t.einheit||'Punkte',a.ergebnis,'0.01'),[lz,z]=zahl('10er',a.zehner,'1'),[li,ii]=zahl('i-10er',a.innenzehner,'1'),[lv,v]=wahl('Vermerk',[['','kein Vermerk'],['DQ','Disqualifiziert (DQ)'],['Abbruch','Abbruch']]);v.value=a.vermerk||'';
+  return karte(a.nachname+', '+a.vorname,el('p',a.disziplin+' · '+(a.klasse||'ohne Klasse')+(a.waffe==='–'?'':' · '+a.waffe+' ('+a.kaliber+')')+' · '+(a.start?zeit(a.start):'ohne Termin')),Object.assign(el('div',null,lp,lz,li),{className:'eingabe'}),Object.assign(el('div',null,lv,knopf('Speichern',async()=>{
    if(p.value===''&&!v.value)throw new Error('Bitte ein Ergebnis eingeben oder einen Vermerk wählen.');
    const n=x=>x.value===''?null:+x.value;
-   await q(db.rpc('setze_ergebnis',{a:a.id,p:n(p),z:n(z),i:n(ii),v:v.value||null}));melde('Gespeichert: '+a.vorname+' '+a.nachname)}))});
+   await q(db.rpc('setze_ergebnis',{a:a.id,p:n(p),z:n(z),i:n(ii),v:v.value||null}));melde('Gespeichert: '+a.vorname+' '+a.nachname)})),{className:'eingabe2'}))});
  such.oninput=()=>zeilen.forEach(k=>k.hidden=!k.textContent.toLowerCase().includes(such.value.toLowerCase()));
  teile.push(karte('Ergebnisse eintragen',ls,...(l.length?[]:[el('p','Noch keine Starts vorhanden.')])),...zeilen);
 }
@@ -428,15 +454,15 @@ async function verwaltung(t,teile){
  const[lvon,v]=feld('Von','date'),[lbis,b]=feld('Bis','date'),[lmin,m]=feld('Minuten je Zeitfenster','number','60'),[lpl,pl]=feld('Plätze je Zeitfenster','number','4');m.min=10;m.max=480;pl.min=1;pl.max=500;
  const zeilen=TAGE.map((name,i)=>{const c=el('input');c.type='checkbox';c.style.width='auto';const ab=el('input'),en=el('input');ab.type=en.type='time';ab.value='17:00';en.value='21:00';
   ab.setAttribute('aria-label',name+' Beginn');en.setAttribute('aria-label',name+' Ende');
-  const z=el('div',null,el('label',null,c,' '+name),ab,en);z.style.cssText='display:grid;grid-template-columns:9rem 1fr 1fr;gap:.5rem;align-items:center';return{tag:i+1,c,ab,en,z}});
+  const z=el('div',null,el('label',null,c,' ',Object.assign(el('span',name),{className:'voll'}),Object.assign(el('span',name.slice(0,2)),{className:'kurz'})),ab,en);z.className='tagzeile';return{tag:i+1,c,ab,en,z}});
  const info=el('p'),plan=()=>zeilen.filter(z=>z.c.checked).map(z=>({tag:z.tag,ab:z.ab.value,ende:z.en.value}));
  const minuten=x=>{const[h,mi]=x.split(':').map(Number);return h*60+mi};
  function vorschau(){const mi=+m.value;let n=0;
   if(v.value&&b.value&&b.value>=v.value&&mi>=10){const p=plan();for(let d=new Date(v.value+'T12:00:00');d<=new Date(b.value+'T12:00:00');d.setDate(d.getDate()+1)){const tag=(d.getDay()+6)%7+1;for(const x of p)if(x.tag===tag&&x.ab&&x.ende&&x.ende>x.ab)n+=Math.floor((minuten(x.ende)-minuten(x.ab))/mi)}}
   info.textContent='Vorschau: '+n+' Zeitfenster mit '+n*(+pl.value||0)+' Plätzen'}
  const setze=f=>{zeilen.forEach(z=>z.c.checked=f(z.tag));vorschau()};
- const schnell=el('div',null,knopf('Mo–Fr',()=>setze(x=>x<=5)),knopf('Wochenende',()=>setze(x=>x>5)),knopf('Alle Tage',()=>setze(()=>true)),knopf('Keine',()=>setze(()=>false)),
-  knopf('Zeiten der ersten gewählten Zeile für alle übernehmen',()=>{const e=zeilen.find(z=>z.c.checked);if(e)zeilen.forEach(z=>{z.ab.value=e.ab.value;z.en.value=e.en.value});vorschau()}));
+ const schnell=Object.assign(el('div',null,knopf('Mo–Fr',()=>setze(x=>x<=5)),knopf('Wochenende',()=>setze(x=>x>5)),knopf('Alle Tage',()=>setze(()=>true)),knopf('Keine',()=>setze(()=>false)),
+  knopf('Zeiten der ersten gewählten Zeile für alle übernehmen',()=>{const e=zeilen.find(z=>z.c.checked);if(e)zeilen.forEach(z=>{z.ab.value=e.ab.value;z.en.value=e.en.value});vorschau()})),{className:'schnell'});
  const bestand=el('p',vorh.length?'Vorhanden: '+vorh.length+' Zeitfenster ('+zeit(vorh[0].start)+' bis '+zeit(vorh[vorh.length-1].start)+'). Bereits vorhandene Zeiten werden nicht doppelt angelegt.':'Für diesen Wettkampf gibt es noch keine Zeitfenster.');
  const sektion=form('Zeitfenster für '+t.titel,[bestand,lvon,lbis,el('h3','Wochentage und Uhrzeiten'),el('p','Jeder gewählte Wochentag hat eigene Zeiten (Beginn und Ende).'),schnell,...zeilen.map(z=>z.z),lmin,lpl,info],'Zeitfenster erzeugen',async()=>{
   const p=plan();if(!p.length)throw new Error('Bitte mindestens einen Wochentag wählen.');
