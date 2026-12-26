@@ -256,3 +256,92 @@ language sql stable security definer set search_path=public as $$
  from anmeldungen where turnier=t and wertet() $$;
 revoke execute on all functions in schema public from public, anon;
 grant execute on all functions in schema public to authenticated;
+-- Zeitfenster: jeder Wochentag mit eigenen Uhrzeiten
+create or replace function termine_plan_erzeugen(t bigint,von date,bis date,plan jsonb,minuten int,anzahl int) returns int
+language plpgsql set search_path=public as $$
+declare n int;
+begin
+ if not leitung() then raise 'Nicht erlaubt.'; end if;
+ if minuten is null or minuten<10 or minuten>480 or anzahl is null or anzahl<1 or anzahl>500 or von is null or bis is null or bis<von or bis-von>366 then raise 'Ungültige Werte (Zeitraum, Dauer oder Plätze).'; end if;
+ if jsonb_typeof(plan)<>'array' or jsonb_array_length(plan)=0 or jsonb_array_length(plan)>14 then raise 'Bitte mindestens einen Wochentag wählen.'; end if;
+ if exists(select 1 from jsonb_to_recordset(plan) as p(tag int,ab time,ende time) where p.tag is null or p.tag not between 1 and 7 or p.ab is null or p.ende is null or p.ende<=p.ab) then raise 'Ungültiger Wochentag oder Zeitraum: Das Ende muss nach dem Beginn liegen.'; end if;
+ select count(*) into n from generate_series(von::timestamp,bis::timestamp,'1 day') d
+  join jsonb_to_recordset(plan) as p(tag int,ab time,ende time) on extract(isodow from d)::int=p.tag
+  cross join lateral generate_series(d+p.ab,d+p.ende-make_interval(mins=>minuten),make_interval(mins=>minuten)) x;
+ if n>3000 then raise 'Zu viele Zeitfenster (% geplant, höchstens 3000).',n; end if;
+ insert into termine(turnier,start,plaetze)
+  select t,x at time zone 'Europe/Berlin',anzahl from generate_series(von::timestamp,bis::timestamp,'1 day') d
+  join jsonb_to_recordset(plan) as p(tag int,ab time,ende time) on extract(isodow from d)::int=p.tag
+  cross join lateral generate_series(d+p.ab,d+p.ende-make_interval(mins=>minuten),make_interval(mins=>minuten)) x
+  on conflict do nothing;
+ get diagnostics n=row_count;
+ return n;
+end $$;
+revoke execute on all functions in schema public from public, anon;
+grant execute on all functions in schema public to authenticated;
+-- Benutzerdaten ändern
+create or replace function setze_name(v text,n text) returns void language plpgsql security definer set search_path=public as $$
+begin
+ v:=trim(v); n:=trim(n);
+ if auth.uid() is null then raise 'Nicht angemeldet.'; end if;
+ if length(v) not between 1 and 60 or length(n) not between 1 and 60 then raise 'Vor- und Nachname müssen 1 bis 60 Zeichen lang sein.'; end if;
+ update profile set vorname=v,nachname=n where id=auth.uid();
+end $$;
+create or replace function admin_setze_name(u uuid,v text,n text) returns void language plpgsql security definer set search_path=public as $$
+begin
+ v:=trim(v); n:=trim(n);
+ if rolle_ich() is distinct from 'admin' then raise 'Nur für Admins.'; end if;
+ if length(v) not between 1 and 60 or length(n) not between 1 and 60 then raise 'Vor- und Nachname müssen 1 bis 60 Zeichen lang sein.'; end if;
+ update profile set vorname=v,nachname=n where id=u;
+end $$;
+create or replace function profil_email_sync() returns trigger language plpgsql security definer set search_path=public as $$
+begin update profile set email=new.email where id=new.id; return new; end $$;
+drop trigger if exists email_sync on auth.users;
+create trigger email_sync after update of email on auth.users for each row when (old.email is distinct from new.email) execute function profil_email_sync();
+revoke execute on all functions in schema public from public, anon;
+grant execute on all functions in schema public to authenticated;
+
+-- Status-E-Mails bei Benutzeranlage, -änderung und -löschung (Entwicklungsphase)
+create extension if not exists pg_net with schema extensions;
+
+-- Zugangsdaten der Funktion (nur für die Datenbank selbst lesbar, nicht über die App)
+create table if not exists intern_einstellungen(id int primary key default 1 check(id=1), url text, secret text, aktiv boolean not null default true);
+insert into intern_einstellungen(id) values(1) on conflict do nothing;
+alter table intern_einstellungen enable row level security;
+revoke all on intern_einstellungen from anon, authenticated;
+
+-- Passwort- und Bestätigungsereignisse aus der Anmeldung ins Profil spiegeln (ohne Passwortdaten)
+alter table profile add column if not exists passwort_geaendert timestamptz, add column if not exists email_bestaetigt timestamptz;
+create or replace function auth_ereignisse_sync() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+ if new.encrypted_password is distinct from old.encrypted_password then update profile set passwort_geaendert=now() where id=new.id; end if;
+ if old.email_confirmed_at is null and new.email_confirmed_at is not null then update profile set email_bestaetigt=new.email_confirmed_at where id=new.id; end if;
+ return new;
+end $$;
+drop trigger if exists auth_sync on auth.users;
+create trigger auth_sync after update of encrypted_password,email_confirmed_at on auth.users for each row execute function auth_ereignisse_sync();
+
+-- Meldung an die Funktion "status-mail". Fehler dürfen nie eine Registrierung oder Änderung blockieren.
+create or replace function status_mail_senden() returns trigger language plpgsql security definer set search_path=public,extensions as $$
+declare e record; payload jsonb;
+begin
+ begin
+  select url,secret,aktiv into e from intern_einstellungen where id=1;
+  if e.aktiv and e.url is not null and e.secret is not null then
+   if tg_op='INSERT' then payload:=jsonb_build_object('art','INSERT','record',to_jsonb(new));
+   elsif tg_op='UPDATE' then
+    if (to_jsonb(new)-'widgets')=(to_jsonb(old)-'widgets') then return new; end if; -- Widget-Auswahl ist keine Benutzeränderung
+    payload:=jsonb_build_object('art','UPDATE','record',to_jsonb(new),'old_record',to_jsonb(old));
+   else payload:=jsonb_build_object('art','DELETE','old_record',to_jsonb(old)); end if;
+   perform net.http_post(url:=e.url,body:=payload,headers:=jsonb_build_object('Content-Type','application/json','x-webhook-secret',e.secret),timeout_milliseconds:=5000);
+  end if;
+ exception when others then null;
+ end;
+ if tg_op='DELETE' then return old; end if;
+ return new;
+end $$;
+drop trigger if exists status_mail on profile;
+create trigger status_mail after insert or update or delete on profile for each row execute function status_mail_senden();
+
+revoke execute on all functions in schema public from public, anon;
+grant execute on all functions in schema public to authenticated;
