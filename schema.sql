@@ -345,3 +345,149 @@ create trigger status_mail after insert or update or delete on profile for each 
 
 revoke execute on all functions in schema public from public, anon;
 grant execute on all functions in schema public to authenticated;
+
+-- Update 21: Teilnehmer ohne Konto, Rollen-Anfragen, Nachrichten
+-- Voraussetzung: 1-update-status-mail.sql wurde ausgeführt.
+
+-- 1) Teilnehmer ohne Konto (ohne E-Mail-Adresse, kein Login)
+alter table profile drop constraint if exists profile_id_fkey;
+alter table profile alter column id set default gen_random_uuid();
+alter table profile alter column email drop not null;
+alter table profile add column if not exists konto boolean not null default true;
+create or replace function profil_loeschen() returns trigger language plpgsql security definer set search_path=public as $$
+begin delete from profile where id=old.id; return old; end $$;
+drop trigger if exists auth_geloescht on auth.users;
+create trigger auth_geloescht after delete on auth.users for each row execute function profil_loeschen();
+
+-- 2) Registrierung auf der Startseite erzeugt IMMER einen Teilnehmer (Metadaten des Aufrufers werden nur für den Namen gelesen)
+create or replace function neuer_nutzer() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+ insert into profile(id,email,vorname,nachname,rolle,konto)
+ values(new.id,new.email,left(coalesce(new.raw_user_meta_data->>'vorname',''),60),left(coalesce(new.raw_user_meta_data->>'nachname',''),60),'teilnehmer',true);
+ return new;
+end $$;
+
+-- 3) Nachrichten und Rollen-Anfragen
+create table if not exists nachrichten(id bigint generated always as identity primary key, nutzer uuid not null references profile on delete cascade,
+ titel text not null check(length(titel)<=120), text text not null check(length(text)<=600), erstellt timestamptz not null default now(), gelesen boolean not null default false);
+create table if not exists rollenanfragen(id bigint generated always as identity primary key, nutzer uuid not null references profile on delete cascade,
+ gewuenscht text not null check(gewuenscht in('schiessleiter','vorstand','admin')), grund text check(length(grund)<=300),
+ status text not null default 'offen' check(status in('offen','genehmigt','abgelehnt')), erstellt timestamptz not null default now(),
+ bearbeitet timestamptz, bearbeitet_von uuid references profile on delete set null, kommentar text check(length(kommentar)<=300));
+create unique index if not exists rollenanfrage_eine_offene on rollenanfragen(nutzer) where status='offen';
+alter table nachrichten enable row level security; alter table rollenanfragen enable row level security;
+drop policy if exists eigene on nachrichten; create policy eigene on nachrichten for select to authenticated using(nutzer=auth.uid());
+drop policy if exists sicht on rollenanfragen; create policy sicht on rollenanfragen for select to authenticated using(nutzer=auth.uid() or rolle_ich()='admin');
+revoke all on nachrichten, rollenanfragen from anon, authenticated;
+grant select on nachrichten, rollenanfragen to authenticated;
+
+create or replace function nachricht_gelesen(n bigint default null) returns void language sql security definer set search_path=public as $$
+ update nachrichten set gelesen=true where nutzer=auth.uid() and (n is null or id=n) $$;
+
+create or replace function rolle_anfragen(r text,g text) returns void language plpgsql security definer set search_path=public as $$
+begin
+ if auth.uid() is null then raise 'Nicht angemeldet.'; end if;
+ if rolle_ich() is distinct from 'teilnehmer' then raise 'Nur Teilnehmer können eine höhere Rolle anfragen.'; end if;
+ if r not in('schiessleiter','vorstand','admin') then raise 'Ungültige Rolle.'; end if;
+ insert into rollenanfragen(nutzer,gewuenscht,grund) values(auth.uid(),r,left(nullif(trim(g),''),300));
+ insert into nachrichten(nutzer,titel,text) values(auth.uid(),'Anfrage eingegangen','Deine Anfrage für eine höhere Rolle wurde an die Admins gesendet. Hier erfährst du das Ergebnis.');
+exception when unique_violation then raise 'Du hast bereits eine offene Anfrage.';
+end $$;
+
+create or replace function anfrage_bearbeiten(a bigint,entscheidung text,k text) returns void language plpgsql security definer set search_path=public as $$
+declare x rollenanfragen; namen jsonb:='{"schiessleiter":"Schießleiter","vorstand":"Vorstand","admin":"Admin"}';
+begin
+ if rolle_ich() is distinct from 'admin' then raise 'Nur für Admins.'; end if;
+ if entscheidung not in('genehmigt','abgelehnt') then raise 'Ungültige Entscheidung.'; end if;
+ select * into x from rollenanfragen where id=a and status='offen' for update;
+ if not found then raise 'Anfrage nicht gefunden oder bereits bearbeitet.'; end if;
+ if entscheidung='genehmigt' then
+  perform set_config('app.anfrage','1',true);
+  update profile set rolle=x.gewuenscht where id=x.nutzer and konto;
+ else
+  insert into nachrichten(nutzer,titel,text) values(x.nutzer,'Anfrage abgelehnt','Deine Anfrage für die Rolle „'||(namen->>x.gewuenscht)||'“ wurde abgelehnt.'||coalesce(' Hinweis: '||nullif(trim(k),''),''));
+ end if;
+ update rollenanfragen set status=entscheidung,bearbeitet=now(),bearbeitet_von=auth.uid(),kommentar=left(nullif(trim(k),''),300) where id=a;
+end $$;
+
+-- Rollenwechsel melden: Nachricht an den Benutzer (Infobox im Dashboard)
+create or replace function rolle_nachricht() returns trigger language plpgsql security definer set search_path=public as $$
+declare namen jsonb:='{"teilnehmer":"Teilnehmer","schiessleiter":"Schießleiter","vorstand":"Vorstand","admin":"Admin"}';
+begin
+ if new.konto and old.rolle is distinct from new.rolle then
+  insert into nachrichten(nutzer,titel,text) values(new.id,'Deine Rolle wurde geändert',
+   case when current_setting('app.anfrage',true)='1' then 'Deine Anfrage wurde genehmigt. Du hast jetzt die Rolle „'||(namen->>new.rolle)||'“.'
+        else 'Ein Admin hat deine Rolle geändert. Du hast jetzt die Rolle „'||(namen->>new.rolle)||'“.' end
+   ||' Lade die Seite neu, damit alle Funktionen erscheinen.');
+ end if;
+ return new;
+end $$;
+drop trigger if exists rolle_info on profile;
+create trigger rolle_info after update of rolle on profile for each row execute function rolle_nachricht();
+
+-- E-Mail an die Admins bei neuer Anfrage (Fehler blockieren nie)
+create or replace function anfrage_mail_senden() returns trigger language plpgsql security definer set search_path=public,extensions as $$
+declare e record;
+begin
+ begin
+  select url,secret,aktiv into e from intern_einstellungen where id=1;
+  if e.aktiv and e.url is not null and e.secret is not null then
+   perform net.http_post(url:=e.url,
+    body:=jsonb_build_object('art','ANFRAGE','anfrage',to_jsonb(new),'benutzer',(select to_jsonb(p)-'widgets' from profile p where p.id=new.nutzer),
+     'empfaenger',(select coalesce(jsonb_agg(email),'[]'::jsonb) from profile where rolle='admin' and konto and email is not null)),
+    headers:=jsonb_build_object('Content-Type','application/json','x-webhook-secret',e.secret),timeout_milliseconds:=5000);
+  end if;
+ exception when others then null;
+ end;
+ return new;
+end $$;
+drop trigger if exists anfrage_mail on rollenanfragen;
+create trigger anfrage_mail after insert on rollenanfragen for each row execute function anfrage_mail_senden();
+
+-- Status-Mail: keine Meldungen für Teilnehmer ohne Konto
+create or replace function status_mail_senden() returns trigger language plpgsql security definer set search_path=public,extensions as $$
+declare e record; payload jsonb;
+begin
+ if tg_op='DELETE' then if old.konto is false then return old; end if; elsif new.konto is false then return new; end if;
+ begin
+  select url,secret,aktiv into e from intern_einstellungen where id=1;
+  if e.aktiv and e.url is not null and e.secret is not null then
+   if tg_op='INSERT' then payload:=jsonb_build_object('art','INSERT','record',to_jsonb(new));
+   elsif tg_op='UPDATE' then
+    if (to_jsonb(new)-'widgets')=(to_jsonb(old)-'widgets') then return new; end if;
+    payload:=jsonb_build_object('art','UPDATE','record',to_jsonb(new),'old_record',to_jsonb(old));
+   else payload:=jsonb_build_object('art','DELETE','old_record',to_jsonb(old)); end if;
+   perform net.http_post(url:=e.url,body:=payload,headers:=jsonb_build_object('Content-Type','application/json','x-webhook-secret',e.secret),timeout_milliseconds:=5000);
+  end if;
+ exception when others then null;
+ end;
+ if tg_op='DELETE' then return old; end if;
+ return new;
+end $$;
+
+-- 4) Teilnehmer ohne Konto verwalten (Admin und Vorstand)
+create or replace function gast_anlegen(v text,n text) returns uuid language plpgsql security definer set search_path=public as $$
+declare g uuid;
+begin
+ if rolle_ich() not in('admin','vorstand') then raise 'Nicht erlaubt.'; end if;
+ v:=trim(v); n:=trim(n);
+ if length(v) not between 1 and 60 or length(n) not between 1 and 60 then raise 'Vor- und Nachname müssen 1 bis 60 Zeichen lang sein.'; end if;
+ insert into profile(vorname,nachname,konto) values(v,n,false) returning id into g;
+ return g;
+end $$;
+create or replace function gast_anmelden(g uuid,t bigint,d text,kl text,ve text,w text,k text) returns void language plpgsql security definer set search_path=public as $$
+begin
+ if rolle_ich() not in('admin','vorstand') then raise 'Nicht erlaubt.'; end if;
+ if not exists(select 1 from profile where id=g and konto=false) then raise 'Nur für Teilnehmer ohne Konto.'; end if;
+ if not exists(select 1 from turnier_disziplinen where turnier=t and disziplin=d) then raise 'Disziplin ist für diesen Wettkampf nicht freigegeben.'; end if;
+ insert into anmeldungen(turnier,nutzer,disziplin,waffe,kaliber,klasse,verein) values(t,g,d,left(coalesce(nullif(trim(w),''),'–'),80),left(coalesce(nullif(trim(k),''),'–'),40),left(nullif(trim(kl),''),40),left(nullif(trim(ve),''),100));
+exception when unique_violation then raise 'Dieser Start existiert bereits.';
+end $$;
+create or replace function gast_loeschen(g uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+ if rolle_ich() is distinct from 'admin' then raise 'Nur für Admins.'; end if;
+ delete from profile where id=g and konto=false;
+end $$;
+
+revoke execute on all functions in schema public from public, anon;
+grant execute on all functions in schema public to authenticated;

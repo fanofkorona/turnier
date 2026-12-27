@@ -1,0 +1,2 @@
+-- Entfernt genau die 10 Testteilnehmer samt Starts und Ergebnissen (Disziplinen bleiben im Katalog).
+delete from profile where konto=false and id in ('d3e70702-b744-592b-a2a0-c8a55f641b62','0f6575e7-3e84-54b9-b87e-a2608d58eae8','e7b48ece-e649-5342-bb27-4106c533eb01','6f3da152-5abd-57d0-9059-6c4384d3795a','8bfc418e-71f8-5f70-85e7-59c5f17ab590','416d35b6-f1c9-52c9-992e-bfe9a3f80d49','03d3acdf-23e8-557f-8805-3d7687611307','6e2be6f9-e4f5-5cb0-8224-b768e135ec0d','f3c46e69-6161-521f-b371-22cc6b0002ef','9f7d74ea-a1a3-5009-949f-065e84aedc04');
