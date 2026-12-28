@@ -491,3 +491,141 @@ end $$;
 
 revoke execute on all functions in schema public from public, anon;
 grant execute on all functions in schema public to authenticated;
+
+-- Update 22: mehrere Rollen je Benutzer (eine aktive Rolle) und gespeicherte Waffen
+-- Voraussetzung: 1-update-status-mail.sql und 2-update-konten-rollen.sql wurden ausgeführt.
+
+-- 1) Rollen: "rollen" = alle zugewiesenen Rollen, "rolle" = die aktive Rolle (nur eine, wie bei AWS, Snowflake oder dem Drupal Role Switcher)
+alter table profile add column if not exists rollen text[] not null default '{teilnehmer}';
+update profile set rollen=array_append(rollen,rolle) where not (rolle=any(rollen));   -- bisherige Rolle übernehmen, Teilnehmer bleibt zusätzlich erhalten
+alter table profile drop constraint if exists profile_rollen_check;
+alter table profile add constraint profile_rollen_check check(cardinality(rollen)>=1 and rollen <@ array['teilnehmer','schiessleiter','vorstand','admin'] and rolle=any(rollen));
+
+-- Aktive Rolle wechseln: nur auf eine zugewiesene Rolle, die Rechte werden NICHT addiert (geringste Rechte)
+create or replace function rolle_wechseln(r text) returns void language plpgsql security definer set search_path=public as $$
+begin
+ if auth.uid() is null then raise 'Nicht angemeldet.'; end if;
+ update profile set rolle=r where id=auth.uid() and konto and r=any(rollen);
+ if not found then raise 'Diese Rolle ist dir nicht zugewiesen.'; end if;
+end $$;
+
+-- Rollen eines Benutzers festlegen (nur aktive Rolle Admin, nicht für das eigene Konto)
+create or replace function setze_rollen(u uuid,r text[]) returns void language plpgsql security definer set search_path=public as $$
+declare neu text[]; alt text[]; aktiv text;
+begin
+ if rolle_ich() is distinct from 'admin' or u=auth.uid() then raise 'Nur Admins mit aktiver Rolle Admin, und nicht für das eigene Konto.'; end if;
+ select coalesce(array_agg(x order by array_position(array['admin','vorstand','schiessleiter','teilnehmer'],x)),'{}') into neu
+  from (select distinct x from unnest(r) x where x in('teilnehmer','schiessleiter','vorstand','admin')) s;
+ if cardinality(neu)<1 then raise 'Mindestens eine Rolle wählen.'; end if;
+ select rollen,rolle into alt,aktiv from profile where id=u and konto for update;
+ if not found then raise 'Benutzer nicht gefunden oder ohne Konto.'; end if;
+ if 'admin'=any(alt) and not ('admin'=any(neu)) and (select count(*) from profile where 'admin'=any(rollen) and konto and id<>u)<1 then raise 'Es muss mindestens ein Admin bleiben.'; end if;
+ if not (aktiv=any(neu)) then aktiv:=neu[1]; end if;   -- höchste verbleibende Rolle wird aktiv
+ update profile set rollen=neu,rolle=aktiv where id=u;
+end $$;
+
+-- Kompatibilität für die Funktion "benutzer" (Einladung): gewählte Rolle plus Teilnehmer, gewählte Rolle aktiv
+create or replace function setze_rolle(u uuid,r text) returns void language plpgsql security definer set search_path=public as $$
+begin
+ perform setze_rollen(u,array[r,'teilnehmer']);
+ update profile set rolle=r where id=u and r=any(rollen);
+end $$;
+
+-- Rollenanfrage: neue Rolle wird ZUSÄTZLICH vergeben und aktiv geschaltet
+create or replace function anfrage_bearbeiten(a bigint,entscheidung text,k text) returns void language plpgsql security definer set search_path=public as $$
+declare x rollenanfragen; namen jsonb:='{"schiessleiter":"Schießleiter","vorstand":"Vorstand","admin":"Admin"}';
+begin
+ if rolle_ich() is distinct from 'admin' then raise 'Nur für Admins.'; end if;
+ if entscheidung not in('genehmigt','abgelehnt') then raise 'Ungültige Entscheidung.'; end if;
+ select * into x from rollenanfragen where id=a and status='offen' for update;
+ if not found then raise 'Anfrage nicht gefunden oder bereits bearbeitet.'; end if;
+ if entscheidung='genehmigt' then
+  perform set_config('app.anfrage','1',true);
+  update profile set rollen=case when x.gewuenscht=any(rollen) then rollen else array_append(rollen,x.gewuenscht) end, rolle=x.gewuenscht where id=x.nutzer and konto;
+ else
+  insert into nachrichten(nutzer,titel,text) values(x.nutzer,'Anfrage abgelehnt','Deine Anfrage für die Rolle „'||(namen->>x.gewuenscht)||'“ wurde abgelehnt.'||coalesce(' Hinweis: '||nullif(trim(k),''),''));
+ end if;
+ update rollenanfragen set status=entscheidung,bearbeitet=now(),bearbeitet_von=auth.uid(),kommentar=left(nullif(trim(k),''),300) where id=a;
+end $$;
+create or replace function rolle_anfragen(r text,g text) returns void language plpgsql security definer set search_path=public as $$
+begin
+ if auth.uid() is null then raise 'Nicht angemeldet.'; end if;
+ if rolle_ich() is distinct from 'teilnehmer' then raise 'Nur mit aktiver Rolle Teilnehmer kannst du eine höhere Rolle anfragen.'; end if;
+ if r not in('schiessleiter','vorstand','admin') then raise 'Ungültige Rolle.'; end if;
+ if exists(select 1 from profile where id=auth.uid() and r=any(rollen)) then raise 'Diese Rolle hast du bereits.'; end if;
+ insert into rollenanfragen(nutzer,gewuenscht,grund) values(auth.uid(),r,left(nullif(trim(g),''),300));
+ insert into nachrichten(nutzer,titel,text) values(auth.uid(),'Anfrage eingegangen','Deine Anfrage für eine höhere Rolle wurde an die Admins gesendet. Hier erfährst du das Ergebnis.');
+exception when unique_violation then raise 'Du hast bereits eine offene Anfrage.';
+end $$;
+
+-- Nachricht bei geänderten ROLLEN (ein Wechsel der aktiven Rolle löst keine Nachricht aus)
+create or replace function rolle_nachricht() returns trigger language plpgsql security definer set search_path=public as $$
+declare namen jsonb:='{"teilnehmer":"Teilnehmer","schiessleiter":"Schießleiter","vorstand":"Vorstand","admin":"Admin"}'; neu text; liste text;
+begin
+ if new.konto and old.rollen is distinct from new.rollen then
+  select string_agg(namen->>x,', ' order by array_position(array['admin','vorstand','schiessleiter','teilnehmer'],x)) into liste from unnest(new.rollen) x;
+  select x into neu from unnest(new.rollen) x where not (x=any(old.rollen)) limit 1;
+  insert into nachrichten(nutzer,titel,text) values(new.id,'Deine Rollen wurden geändert',
+   case when current_setting('app.anfrage',true)='1' and neu is not null then 'Deine Anfrage wurde genehmigt. Du hast jetzt zusätzlich die Rolle „'||(namen->>neu)||'“.'
+        else 'Ein Admin hat deine Rollen geändert.' end
+   ||' Deine Rollen: '||liste||'. Die aktive Rolle wählst du oben im Kopfbereich.');
+ end if;
+ return new;
+end $$;
+drop trigger if exists rolle_info on profile;
+create trigger rolle_info after update of rollen on profile for each row execute function rolle_nachricht();
+
+-- Status-Mail: Wechsel der aktiven Rolle ist keine Benutzeränderung
+create or replace function status_mail_senden() returns trigger language plpgsql security definer set search_path=public,extensions as $$
+declare e record; payload jsonb;
+begin
+ if tg_op='DELETE' then if old.konto is false then return old; end if; elsif new.konto is false then return new; end if;
+ begin
+  select url,secret,aktiv into e from intern_einstellungen where id=1;
+  if e.aktiv and e.url is not null and e.secret is not null then
+   if tg_op='INSERT' then payload:=jsonb_build_object('art','INSERT','record',to_jsonb(new));
+   elsif tg_op='UPDATE' then
+    if (to_jsonb(new)-'widgets'-'rolle')=(to_jsonb(old)-'widgets'-'rolle') then return new; end if;
+    payload:=jsonb_build_object('art','UPDATE','record',to_jsonb(new),'old_record',to_jsonb(old));
+   else payload:=jsonb_build_object('art','DELETE','old_record',to_jsonb(old)); end if;
+   perform net.http_post(url:=e.url,body:=payload,headers:=jsonb_build_object('Content-Type','application/json','x-webhook-secret',e.secret),timeout_milliseconds:=5000);
+  end if;
+ exception when others then null;
+ end;
+ if tg_op='DELETE' then return old; end if;
+ return new;
+end $$;
+
+-- Konto löschen: der letzte Admin darf nicht gehen
+create or replace function loesche_mein_konto() returns void language plpgsql security definer set search_path=public as $$
+begin
+ if auth.uid() is null then raise 'Nicht angemeldet.'; end if;
+ if exists(select 1 from profile where id=auth.uid() and 'admin'=any(rollen)) and (select count(*) from profile where 'admin'=any(rollen) and konto)<2 then raise 'Zuerst einen zweiten Admin ernennen.'; end if;
+ delete from auth.users where id=auth.uid();
+end $$;
+
+-- 2) Gespeicherte Waffen je Benutzer (Vorauswahl bei der nächsten Anmeldung)
+alter table anmeldungen add column if not exists waffenart text check(waffenart in('kurz','lang'));
+create table if not exists waffen(id bigint generated always as identity primary key, nutzer uuid not null references profile on delete cascade,
+ bezeichnung text not null check(length(bezeichnung) between 1 and 80), kaliber text not null check(length(kaliber) between 1 and 40),
+ waffenart text check(waffenart in('kurz','lang')), zuletzt timestamptz not null default now(), unique(nutzer,bezeichnung,kaliber));
+alter table waffen enable row level security;
+drop policy if exists eigene on waffen; create policy eigene on waffen for select to authenticated using(nutzer=auth.uid());
+drop policy if exists entfernen on waffen; create policy entfernen on waffen for delete to authenticated using(nutzer=auth.uid());
+revoke all on waffen from anon, authenticated; grant select,delete on waffen to authenticated;
+create or replace function waffe_merken() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+ if new.waffe is null or new.waffe in('','–') or new.kaliber in('','–') then return new; end if;
+ if not exists(select 1 from profile where id=new.nutzer and konto) then return new; end if;
+ insert into waffen(nutzer,bezeichnung,kaliber,waffenart) values(new.nutzer,new.waffe,new.kaliber,new.waffenart)
+ on conflict(nutzer,bezeichnung,kaliber) do update set zuletzt=now(),waffenart=coalesce(excluded.waffenart,waffen.waffenart);
+ delete from waffen where id in(select id from waffen where nutzer=new.nutzer order by zuletzt desc offset 30);
+ return new;
+end $$;
+drop trigger if exists waffe_merken on anmeldungen;
+create trigger waffe_merken after insert on anmeldungen for each row execute function waffe_merken();
+insert into waffen(nutzer,bezeichnung,kaliber) select distinct on (a.nutzer,a.waffe,a.kaliber) a.nutzer,a.waffe,a.kaliber from anmeldungen a join profile p on p.id=a.nutzer and p.konto
+ where a.waffe not in('','–') and a.kaliber not in('','–') on conflict do nothing;
+
+revoke execute on all functions in schema public from public, anon;
+grant execute on all functions in schema public to authenticated;
