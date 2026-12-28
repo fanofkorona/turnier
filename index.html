@@ -61,10 +61,14 @@ footer{padding-bottom:calc(.6rem + env(safe-area-inset-bottom))}
 .nachricht{padding:.5rem 0 .5rem .6rem;border-bottom:1px solid var(--l);border-left:4px solid transparent}.nachricht:last-of-type{border-bottom:0}
 .nachricht.neu{border-left-color:var(--a)}.nachricht.alt{opacity:.6}.nachricht h3{margin:.1rem 0;font-size:.95rem}.nachricht p{margin:.2rem 0}.nachricht small{opacity:.75}.nachricht button{margin:.2rem 0 0;padding:.3rem .8rem;font-size:.85rem}
 .zaehler{background:var(--a);color:#07221e;border-radius:99px;padding:.05rem .55rem;font-size:.78rem;font-weight:700}
+#wer{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .4rem}
+#wer select{width:auto;display:inline-block;margin:0;min-height:2.2rem;padding:.1rem .4rem;background:#0f1b24;color:#dde8ee;border:1px solid var(--l);border-radius:4px;font-size:1rem}
+.benutzer{padding:.55rem 0;border-bottom:1px solid var(--l)}.benutzer .rollen{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.15rem}
+.benutzer label{display:inline-flex;align-items:center;gap:.35rem;margin:0;padding:.3rem 0;font-size:.9rem}.benutzer input{width:auto;margin:0}
 #meldung:empty{display:none}nav:empty{display:none}.rahmen:has(nav:empty){grid-template-columns:minmax(0,1fr)}
 .turnierwahl{margin:0 0 .8rem;max-width:30rem}.turnierwahl label{margin:0;font-size:.78rem;opacity:.8}.turnierwahl select{margin:.15rem 0 .3rem}.turnierwahl p{margin:0;font-size:.85rem}
 .start{padding:.55rem 0;border-bottom:1px solid var(--l)}.start:last-child{border-bottom:0}.start h3{margin:.1rem 0 .3rem;font-size:1rem}.start p{margin:.3rem 0}
-.start .schritte{gap:.3rem}.start .schritte span{font-size:.72rem;padding:.05rem .5rem}.start button{margin:.2rem 0 0;padding:.4rem .9rem;font-size:.9rem}
+.start .schritte{gap:.3rem}.start .schritte span{font-size:.72rem;padding:.05rem .5rem}.start button{margin:.2rem .4rem 0 0;padding:.4rem .9rem;font-size:.9rem}
 .platzzeile p{margin:.1rem 0;font-size:.85rem}.platzzeile .balken{height:.35rem;margin:.1rem 0 .45rem}.mehr{margin:.4rem 0 0;font-size:.85rem;padding:.35rem .8rem}
 .tagzeile{display:grid;grid-template-columns:9rem minmax(0,1fr) minmax(0,1fr);gap:.4rem;align-items:center}
 input,select,textarea{min-width:0}
@@ -126,7 +130,11 @@ async function zeige(){
  if(!session){$('wer').textContent=cfg.landesverband;return anmeldeseite()}
  ich=await q(db.from('profile').select().eq('id',session.user.id).single());
  const chef=['admin','vorstand'].includes(ich.rolle),richter=chef||ich.rolle==='schiessleiter';
- $('wer').textContent=((ich.vorname+' '+ich.nachname).trim()||ich.email)+', '+(ich.rolle==='schiessleiter'?'Schießleiter':ich.rolle);
+ const wer=$('wer'),meineRollen=RANG.filter(x=>(ich.rollen||[ich.rolle]).includes(x));
+ wer.replaceChildren(((ich.vorname+' '+ich.nachname).trim()||ich.email||'')+' · ');
+ if(meineRollen.length>1){const sel=el('select');sel.id='rollenwahl';sel.setAttribute('aria-label','Aktive Rolle wechseln');meineRollen.forEach(x=>sel.add(new Option(RN[x],x)));sel.value=ich.rolle;
+  sel.onchange=()=>sicher(sel,async()=>{try{await q(db.rpc('rolle_wechseln',{r:sel.value}))}catch(e){sel.value=ich.rolle;throw e}ansicht='dash';await zeige();melde('Aktive Rolle: '+RN[sel.value])});
+  wer.append('Aktive Rolle: ',sel)}else wer.append(RN[ich.rolle]||ich.rolle);
  const reiter=[['dash','Dashboard'],['start','Meine Starts'],['ergebnis','Ergebnisse'],['download','Ergebnis-PDFs'],['statistik','Statistik'],...(richter?[['wertung','Ergebnisse eintragen']]:[]),...(chef?[['plan','Turnierplan'],['verwaltung','Verwaltung']]:[]),...(ich.rolle==='admin'?[['nutzer','Benutzer']]:[]),['regelwerke','Regelwerke'],['formulare','Formulare'],['konto','Mein Konto'],['hilfe','Hilfe']];
  $('nav').append(...reiter.map(([id,t])=>{const b=knopf(t,async()=>{ansicht=id;melde('');await zeige()});if(id===ansicht)b.setAttribute('aria-current','page');return b}),knopf('Abmelden',()=>q(db.auth.signOut())));
  const ts=await q(db.from('turniere').select().order('frist',{ascending:false}));
@@ -170,7 +178,15 @@ async function starts(t,teile){
  const fuelle=()=>{k.replaceChildren();[...KAL[art.value],'Anderes'].forEach(x=>k.add(new Option(x==='Anderes'?'Anderes Kaliber …':x,x)));zeigeFrei()};
  const zeigeFrei=()=>{lfr.hidden=k.value!=='Anderes';fr.required=!lfr.hidden};
  art.onchange=fuelle;k.onchange=zeigeFrei;fuelle();
- teile.push(form('Neuer Start',[ld,lkl,...(t.waffe_pflicht?[lart,lw]:[]),lve,...(t.waffe_pflicht?[lk,lfr]:[])],'Verbindlich anmelden',async()=>{await q(db.from('anmeldungen').insert({turnier:t.id,disziplin:d.value,waffe:t.waffe_pflicht?w.value:'–',kaliber:t.waffe_pflicht?(k.value==='Anderes'?fr.value.trim():k.value):'–',verein:ve.value.trim(),klasse:kl.value}));await zeige();melde('Angemeldet.')}));
+ let waffen=[],waffenOk=false;try{waffen=await q(db.from('waffen').select().order('zuletzt',{ascending:false}));waffenOk=true}catch(e){}
+ const[lgw,gw]=wahl('Meine Waffen',[...waffen.map(x=>[x.id,x.bezeichnung+' ('+x.kaliber+')']),['neu','Neue Waffe eingeben …']]);
+ const gewaehlteWaffe=()=>waffen.find(x=>String(x.id)===gw.value);
+ const waffeUmschalten=()=>{const g=gewaehlteWaffe();[lart,lw,lk].forEach(e=>e.hidden=!!g);w.required=!g;if(g){lfr.hidden=true;fr.required=false}else zeigeFrei()};
+ gw.onchange=waffeUmschalten;if(t.waffe_pflicht)waffeUmschalten();
+ teile.push(form('Neuer Start',[ld,lkl,lve,...(t.waffe_pflicht?[...(waffen.length?[lgw]:[]),lart,lw,lk,lfr]:[])],'Verbindlich anmelden',async()=>{
+  const g=t.waffe_pflicht?gewaehlteWaffe():null,wf=t.waffe_pflicht,
+   waffe=!wf?'–':g?g.bezeichnung:w.value.trim(),kaliber=!wf?'–':g?g.kaliber:(k.value==='Anderes'?fr.value.trim():k.value),waffenart=!wf?null:g?g.waffenart:art.value;
+  await q(db.from('anmeldungen').insert({turnier:t.id,disziplin:d.value,waffe,kaliber,...(waffenOk?{waffenart}:{}),verein:ve.value.trim(),klasse:kl.value}));await zeige();melde('Angemeldet.')}));
 }
 
 async function plan(teile){
@@ -183,7 +199,7 @@ async function plan(teile){
   const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='turnierplan.csv';a.click()}),tabelle([kopf,...z]),legende()));
 }
 
-const RN={teilnehmer:'Teilnehmer',schiessleiter:'Schießleiter',vorstand:'Vorstand',admin:'Admin'};
+const RN={teilnehmer:'Teilnehmer',schiessleiter:'Schießleiter',vorstand:'Vorstand',admin:'Admin'},RANG=['admin','vorstand','schiessleiter','teilnehmer'];
 const KLASSEN=['Jugendklasse','Damenklasse 1','Damenklasse 2','Schützenklasse','Altersklasse','Seniorenklasse','Superseniorenklasse'];
 const status=a=>(a.ergebnis!=null||a.vermerk)?'🏁 Gewertet':a.termine?'🟢 Gebucht':'🟡 Offen';
 const legende=()=>el('p','Legende: 🟡 angemeldet, noch ohne Termin · 🟢 Termin gebucht · 🏁 Ergebnis eingetragen');
@@ -368,12 +384,17 @@ async function wertung(teile,t){
 async function statistik(teile){
  const l=await q(db.rpc('statistik',{t:turnier})),max=Math.max(1,...l.map(x=>Number(x.starts)));
  teile.push(karte('Starts je Disziplin',...l.map(x=>{const b=el('div');b.className='balken';b.style.width=(x.starts/max*100)+'%';
-  return el('div',null,el('p',x.disziplin+': '+x.starts+' Starts, '+x.gebucht+' gebucht, '+x.gewertet+' gewertet'),b)}),el('p','Legende: Balkenlänge = Anzahl Starts im Vergleich zur stärksten Disziplin.')));
+  return el('div',null,el('p',x.disziplin+': '+(x.starts==1?'1 Start':x.starts+' Starts')+', '+x.gebucht+' gebucht, '+x.gewertet+' gewertet'),b)}),el('p','Legende: Balkenlänge = Anzahl Starts im Vergleich zur stärksten Disziplin.')));
 }
 async function ergebnisse(teile){
  const l=await q(db.rpc('ergebnisse',{t:turnier}));
  const medaille=p=>p==null?'–':({1:'🥇',2:'🥈',3:'🥉'}[p]||'')+' '+p;
- teile.push(karte('Ergebnisse',l.length?tabelle([['Disziplin','Klasse','Platz','Name','Verein','Ergebnis','10er'],...l.map(x=>[x.disziplin,x.klasse,medaille(x.platz),(x.vorname+' '+x.nachname).trim(),x.verein||'',x.vermerk||(x.punkte??''),x.zehner??''])]):el('p','Noch keine Ergebnisse eingetragen.'),el('p','Legende: 🥇🥈🥉 Plätze 1–3 je Disziplin und Klasse. Bei Gleichstand entscheiden 10er, dann Innenzehner. DQ = disqualifiziert.')));
+ if(!l.length)return teile.push(karte('Ergebnisse',el('p','Noch keine Ergebnisse eingetragen.')));
+ const gr=new Map();l.forEach(x=>{if(!gr.has(x.disziplin))gr.set(x.disziplin,[]);gr.get(x.disziplin).push(x)});
+ gr.forEach(z=>{const x=z[0],name=x.verband==='Individuell'?x.dname:x.disziplin+' '+x.dname,kl=new Map();z.forEach(y=>{if(!kl.has(y.klasse))kl.set(y.klasse,[]);kl.get(y.klasse).push(y)});
+  const teileKlassen=[];kl.forEach((rows,klasse)=>{teileKlassen.push(el('h3',klasse),tabelle([['Platz','Name','Ergebnis'],...rows.map(y=>[medaille(y.platz),el('div',null,el('div',(y.vorname+' '+y.nachname).trim()),...(y.verein?[Object.assign(el('small',y.verein),{style:'opacity:.7'})]:[])),el('div',(y.vermerk||(y.punkte??''))+(y.zehner!=null?' ('+y.zehner+'/'+(y.innenzehner??0)+')':''))])]))});
+  teile.push(karte(name,...teileKlassen))});
+ teile.push(el('p','Legende: 🥇🥈🥉 Plätze 1–3 je Disziplin und Klasse. In Klammern: 10er/Innenzehner. Bei Gleichstand entscheiden 10er, dann Innenzehner. DQ = disqualifiziert.'));
 }
 const slug=s=>s.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'liste';
 const laden=src=>new Promise((ok,nein)=>{const s=el('script');s.src=src;s.onload=ok;s.onerror=()=>nein(new Error('Datei '+src+' fehlt im Repository.'));document.head.append(s)});
@@ -396,12 +417,16 @@ async function downloads(teile){
 async function konto(teile){
  const[lvn,vn]=feld('Vorname','text',ich.vorname||''),[lnn,nn]=feld('Nachname','text',ich.nachname||'');vn.maxLength=nn.maxLength=60;
  teile.push(form('Meine Daten',[lvn,lnn],'Namen speichern',async()=>{await q(db.rpc('setze_name',{v:vn.value,n:nn.value}));await zeige();melde('Name gespeichert.')}));
- if(ich.rolle==='teilnehmer'&&ich.konto!==false){
+ const hat=RANG.filter(x=>(ich.rollen||[ich.rolle]).includes(x)),moeglich=['schiessleiter','vorstand','admin'].filter(x=>!hat.includes(x));
+ const rollenText='Deine Rollen: '+hat.map(x=>RN[x]).join(', ')+'. Aktive Rolle: '+RN[ich.rolle]+(hat.length>1?' (wechseln im Kopfbereich oben).':'.');
+ if(ich.rolle==='teilnehmer'&&ich.konto!==false&&moeglich.length){
   let anf=[];try{anf=await q(db.from('rollenanfragen').select().eq('nutzer',ich.id).order('erstellt',{ascending:false}).limit(1))}catch(e){}
-  if(anf[0]?.status==='offen')teile.push(karte('Meine Rolle',el('p','Aktuelle Rolle: Teilnehmer'),el('p','Deine Anfrage für die Rolle „'+RN[anf[0].gewuenscht]+'“ ist offen (seit '+zeit(anf[0].erstellt)+'). Die Admins wurden per E-Mail informiert. Das Ergebnis erscheint im Dashboard unter „Nachrichten für Dich..“.')));
-  else{const[lr,rs]=wahl('Höhere Rolle anfragen',[['schiessleiter','Schießleiter'],['vorstand','Vorstand'],['admin','Admin']]),[lg,gr]=feld('Begründung (optional)');gr.required=false;gr.maxLength=300;
-   teile.push(form('Meine Rolle',[el('p','Aktuelle Rolle: Teilnehmer. Eine höhere Rolle kannst du nur anfragen, ein Admin entscheidet darüber.'),lr,lg],'Anfrage senden',async()=>{await q(db.rpc('rolle_anfragen',{r:rs.value,g:gr.value}));await zeige();melde('Anfrage gesendet. Die Admins wurden per E-Mail informiert.')}))}
- }else teile.push(karte('Meine Rolle',el('p','Aktuelle Rolle: '+(RN[ich.rolle]||ich.rolle))));
+  if(anf[0]?.status==='offen')teile.push(karte('Meine Rolle',el('p',rollenText),el('p','Deine Anfrage für die Rolle „'+RN[anf[0].gewuenscht]+'“ ist offen (seit '+zeit(anf[0].erstellt)+'). Die Admins wurden per E-Mail informiert. Das Ergebnis erscheint im Dashboard unter „Nachrichten für Dich..“.')));
+  else{const[lr,rs]=wahl('Weitere Rolle anfragen',moeglich.map(x=>[x,RN[x]])),[lg,gr]=feld('Begründung (optional)');gr.required=false;gr.maxLength=300;
+   teile.push(form('Meine Rolle',[el('p',rollenText+' Weitere Rollen kannst du nur anfragen, ein Admin entscheidet darüber.'),lr,lg],'Anfrage senden',async()=>{await q(db.rpc('rolle_anfragen',{r:rs.value,g:gr.value}));await zeige();melde('Anfrage gesendet. Die Admins wurden per E-Mail informiert.')}))}
+ }else teile.push(karte('Meine Rolle',el('p',rollenText),...(ich.rolle!=='teilnehmer'&&moeglich.length?[el('p','Weitere Rollen anfragen kannst du nur mit aktiver Rolle „Teilnehmer“.')]:[])));
+ let waffenListe=[];try{waffenListe=await q(db.from('waffen').select().order('zuletzt',{ascending:false}))}catch(e){}
+ if(waffenListe.length)teile.push(karte('Meine Waffen',el('p','Diese Waffen werden dir bei der nächsten Anmeldung zur Auswahl angeboten.'),...waffenListe.map(x=>{const k=el('div',null,el('strong',x.bezeichnung),' · '+x.kaliber+(x.waffenart?' · '+(x.waffenart==='kurz'?'Kurzwaffe':'Langwaffe'):''),el('div',null,knopf('Entfernen',async()=>{await q(db.from('waffen').delete().eq('id',x.id));await zeige()})));k.className='start';return k})));
  const[lem,em]=feld('Neue E-Mail-Adresse','email');em.maxLength=120;
  teile.push(form('E-Mail-Adresse ändern',[el('p','Aktuell: '+ich.email+'. Du bekommst einen Bestätigungslink. Die Änderung gilt erst nach der Bestätigung, je nach Einstellung an beiden Adressen.'),lem],'Änderung anfordern',async()=>{
   await q(db.auth.updateUser({email:em.value.trim()},{emailRedirectTo:location.origin+location.pathname}));em.value='';melde('Bestätigungs-E-Mail verschickt. Bitte den Link öffnen.')}));
@@ -413,8 +438,8 @@ async function konto(teile){
  h.onchange=()=>sicher(h,async()=>{await q(db.rpc('setze_anonym',{wert:h.checked}));ich.anonym=h.checked;melde('Gespeichert.')});
  let ok=false;
  teile.push(karte('Datenschutz',el('label',null,h,' Meinen Namen in Ranglisten verbergen'),
-  knopf('Meine Daten herunterladen',async()=>{const starts=await q(db.from('anmeldungen').select('*,turniere(titel),termine(start)').eq('nutzer',ich.id));
-   const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({profil:ich,starts},null,2)],{type:'application/json'}));a.download='meine-daten.json';a.click()}),
+  knopf('Meine Daten herunterladen',async()=>{const starts=await q(db.from('anmeldungen').select('*,turniere(titel),termine(start)').eq('nutzer',ich.id)),waffen=await q(db.from('waffen').select().eq('nutzer',ich.id)).catch(()=>[]);
+   const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({profil:ich,starts,waffen},null,2)],{type:'application/json'}));a.download='meine-daten.json';a.click()}),
   knopf('Konto und alle Daten löschen',async()=>{if(!ok){ok=true;return melde('Das ist endgültig. Zum Löschen nochmal klicken.')}
    await q(db.rpc('loesche_mein_konto'));await db.auth.signOut({scope:'local'});melde('Konto gelöscht.')})));
 }
@@ -463,6 +488,8 @@ function hilfe(teile){
  teile.push(karte('Hilfe zur Bedienung',
   punkt('Wie melde ich mich an?','Unter „Meine Starts“ Disziplin, Waffe und Kaliber eintragen. Für jede Disziplin einzeln anmelden.'),
   punkt('Wie buche ich einen Termin?','Nach Ende der Anmeldefrist unter „Meine Starts“ ein freies Zeitfenster wählen. Du kannst es später ändern, solange es in der Zukunft liegt.'),
+  punkt('Mehrere Rollen','Hast du mehrere Rollen, wählst du oben im Kopfbereich die aktive Rolle. Es gilt immer nur die aktive Rolle. So arbeitest du auch als Admin im Alltag mit den geringsten Rechten und wechselst nur für Verwaltungsaufgaben.'),
+  punkt('Gespeicherte Waffen','Waffen aus früheren Anmeldungen werden dir bei der nächsten Anmeldung zur Auswahl angeboten. Unter „Mein Konto“ kannst du sie entfernen.'),
   punkt('Rolle anfragen','Die Registrierung erzeugt immer einen Teilnehmer. Unter „Mein Konto“ kannst du eine höhere Rolle anfragen. Die Admins werden per E-Mail informiert, und das Ergebnis erscheint im Dashboard unter „Nachrichten für Dich..“.'),
   punkt('Dashboard anpassen','Über „+ Widget“ wählst du, was du sehen möchtest. Mit „✕“ entfernst du ein Widget, mit „Anordnen“ verschiebst du es. Die Auswahl wird in deinem Konto gespeichert.'),
   punkt('Ergebnislisten als PDF','Unter „Ergebnis-PDFs“ erscheint eine Liste, sobald das erste Ergebnis eingetragen ist: gesamt oder je Disziplin, sortiert nach Disziplin und Klasse.'),
@@ -541,7 +568,7 @@ async function nutzer(teile){
  const[lr,rolle]=wahl('Rolle',[['teilnehmer','Teilnehmer'],['schiessleiter','Schießleiter'],['vorstand','Vorstand'],['admin','Admin']]);
  const[lp,p]=feld('Startpasswort (mind. 12 Zeichen)','password');p.minLength=12;p.required=false;p.autocomplete='new-password';lp.hidden=true;
  art.onchange=()=>{const m=art.value==='anlegen';lp.hidden=!m;p.required=m};
- teile.push(form('Benutzer hinzufügen',[el('p','Schießleiter, Vorstand und Admins können nur hier von einem Admin eingeladen werden. Die Registrierung auf der Startseite erzeugt immer einen Teilnehmer.'),la,lv,ln,le,lr,lp],'Hinzufügen',async()=>{
+ teile.push(form('Benutzer hinzufügen',[el('p','Schießleiter, Vorstand und Admins können nur hier von einem Admin eingeladen werden. Die Registrierung auf der Startseite erzeugt immer einen Teilnehmer. Eingeladene Benutzer erhalten zusätzlich immer die Rolle Teilnehmer, weitere Rollen vergibst du unten.'),la,lv,ln,le,lr,lp],'Hinzufügen',async()=>{
   const{error}=await db.functions.invoke('benutzer',{body:{art:art.value,email:e.value.trim(),vorname:v.value.trim(),nachname:n.value.trim(),neueRolle:rolle.value,passwort:p.value,zurueck:location.origin+location.pathname}});
   if(error){const x=await error.context?.json?.().catch(()=>null);throw new Error(x?.fehler||'Funktion „benutzer“ nicht erreichbar.')}
   await zeige();melde(art.value==='einladen'?'Einladung verschickt.':'Konto angelegt.')}));
@@ -549,8 +576,14 @@ async function nutzer(teile){
  const[lbs,bs]=wahl('Benutzer',l.map(x=>[x.id,(x.nachname||x.vorname?(x.nachname||'')+', '+(x.vorname||'')+' ('+(x.email||'ohne Konto')+')':(x.email||'ohne Konto'))])),[lbv,bv]=feld('Vorname'),[lbn,bn]=feld('Nachname');bv.maxLength=bn.maxLength=60;
  const fuelle=()=>{const x=l.find(y=>y.id===bs.value);bv.value=x?.vorname||'';bn.value=x?.nachname||''};bs.onchange=fuelle;fuelle();
  teile.push(form('Benutzerdaten ändern',[lbs,lbv,lbn],'Speichern',async()=>{await q(db.rpc('admin_setze_name',{u:bs.value,v:bv.value,n:bn.value}));await zeige();melde('Gespeichert.')}));
- teile.push(karte('Benutzer und Rollen',tabelle(l.map(u=>{const[,s]=wahl('',['teilnehmer','schiessleiter','vorstand','admin'].map(r=>[r,r]));s.value=u.rolle;s.disabled=u.id===ich.id||u.konto===false;
-  s.onchange=()=>sicher(s,async()=>{await q(db.rpc('setze_rolle',{u:u.id,r:s.value}));melde('Rolle geändert.')});return[u.nachname+', '+u.vorname,u.konto===false?'ohne Konto':u.email,s]}))));
+ teile.push(karte('Benutzer und Rollen',el('p','Ein Benutzer kann mehrere Rollen haben und wechselt im Kopfbereich zwischen ihnen. Änderungen gelten sofort. Das eigene Konto kannst du hier nicht ändern.'),...l.filter(u=>u.konto!==false).map(u=>{
+  const boxen=[...RANG].reverse().map(rl=>{const c=el('input');c.type='checkbox';c.value=rl;c.checked=(u.rollen||[u.rolle]).includes(rl);c.disabled=u.id===ich.id;
+   c.onchange=()=>sicher(c,async()=>{const neu=[...document.querySelectorAll('[data-nutzer="'+u.id+'"] input')].filter(x=>x.checked).map(x=>x.value);
+    if(!neu.length){c.checked=true;throw new Error('Mindestens eine Rolle muss bleiben.')}
+    try{await q(db.rpc('setze_rollen',{u:u.id,r:neu}))}catch(e){c.checked=!c.checked;throw e}
+    u.rollen=neu;melde('Rollen gespeichert: '+((u.vorname||'')+' '+(u.nachname||'')).trim())});
+   return el('label',null,c,' '+RN[rl])});
+  const k=el('div',null,el('div',null,el('strong',((u.nachname||'')+', '+(u.vorname||'')).replace(/^, $/,'')||u.email),u.id===ich.id?' (du)':'',el('br'),el('small',u.email||'')),Object.assign(el('div',null,...boxen),{className:'rollen'}));k.className='benutzer';k.dataset.nutzer=u.id;return k})));
  await gaeste(teile,l);
 }
 

@@ -4,12 +4,13 @@
 import nodemailer from 'npm:nodemailer@6.9.16';
 
 const FELDER: Record<string, string> = {
-  vorname: 'Vorname', nachname: 'Nachname', email: 'E-Mail-Adresse', rolle: 'Rolle',
+  vorname: 'Vorname', nachname: 'Nachname', email: 'E-Mail-Adresse', rollen: 'Rollen',
   anonym: 'Name in Ranglisten verbergen', passwort_geaendert: 'Passwort geändert', email_bestaetigt: 'E-Mail bestätigt',
 };
 const ROLLEN: Record<string, string> = { teilnehmer: 'Teilnehmer', schiessleiter: 'Schießleiter', vorstand: 'Vorstand', admin: 'Admin' };
 const zeit = (d = new Date()) => d.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'medium' });
 const gleich = (a: string, b: string) => a.length === b.length && [...a].reduce((x, c, i) => x | (c.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
+const rollenListe = (v: unknown, fallback?: unknown) => (Array.isArray(v) ? v : fallback ? [fallback] : []).map((x) => ROLLEN[String(x)] ?? String(x)).join(', ') || '-';
 const gueltig = (s: unknown) => typeof s === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
 
 Deno.serve(async (req) => {
@@ -37,7 +38,7 @@ Deno.serve(async (req) => {
         `Zeitpunkt: ${zeit()}`,
         `Benutzer: ${name}`,
         `E-Mail: ${b.email ?? '-'}`,
-        `Aktuelle Rolle: ${ROLLEN[b.rolle] ?? b.rolle ?? '-'}`,
+        `Aktuelle Rollen: ${rollenListe(b.rollen, b.rolle)}`,
         `Gewünschte Rolle: ${gewuenscht}`,
         `Begründung: ${anfrage?.grund ?? '(keine)'}`,
         '',
@@ -53,8 +54,8 @@ Deno.serve(async (req) => {
       else {
         titel = 'Benutzer geändert';
         for (const k of Object.keys(FELDER)) {
-          if (record[k] !== old_record[k]) {
-            const fmt = (v: unknown) => v == null || v === '' ? '(leer)' : /_(geaendert|bestaetigt)$/.test(k) ? zeit(new Date(String(v))) : String(v);
+          if (JSON.stringify(record[k]) !== JSON.stringify(old_record[k])) {
+            const fmt = (v: unknown) => Array.isArray(v) ? rollenListe(v) : v == null || v === '' ? '(leer)' : /_(geaendert|bestaetigt)$/.test(k) ? zeit(new Date(String(v))) : String(v);
             zeilen.push(k.startsWith('passwort') || k === 'email_bestaetigt' ? `${FELDER[k]}: ${fmt(record[k])}` : `${FELDER[k]}: ${fmt(old_record[k])} -> ${fmt(record[k])}`);
           }
         }
@@ -63,7 +64,7 @@ Deno.serve(async (req) => {
       betreff = `[Wettkampfportal] ${titel}: ${name} (${r.email ?? 'ohne E-Mail'})`;
       text = [
         `Ereignis: ${titel}`, `Zeitpunkt: ${zeit()}`, `Benutzer: ${name}`, `E-Mail: ${r.email ?? '-'}`,
-        `Rolle: ${r.rolle ?? '-'}`, `Benutzer-ID: ${r.id ?? '-'}`,
+        `Rollen: ${rollenListe(r.rollen, r.rolle)}`, `Benutzer-ID: ${r.id ?? '-'}`,
         ...(zeilen.length ? ['', 'Änderungen:', ...zeilen.map((z) => '- ' + z)] : []),
         '', 'Automatische Status-Meldung aus der Entwicklungsphase des Wettkampfportals. Passwörter werden nie übermittelt.',
       ].join('\n');
