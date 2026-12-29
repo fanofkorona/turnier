@@ -629,3 +629,74 @@ insert into waffen(nutzer,bezeichnung,kaliber) select distinct on (a.nutzer,a.wa
 
 revoke execute on all functions in schema public from public, anon;
 grant execute on all functions in schema public to authenticated;
+
+-- Update 24: Mitteilungen von Schießleitern, Vorstand und Admins an Teilnehmer
+-- Voraussetzung: 1- bis 3-update-*.sql wurden ausgeführt.
+
+create table if not exists mitteilungen(id bigint generated always as identity primary key,
+ absender uuid references profile on delete set null, absender_name text not null,
+ betreff text not null check(length(betreff) between 1 and 120), text text not null check(length(text) between 1 and 600),
+ ziel text not null check(length(ziel)<=200), wichtig boolean not null default false, anzahl int not null default 0, erstellt timestamptz not null default now());
+alter table mitteilungen enable row level security;
+revoke all on mitteilungen from anon, authenticated;          -- kein direkter Zugriff, nur über die Funktionen unten
+
+alter table nachrichten add column if not exists mitteilung bigint references mitteilungen on delete cascade,
+ add column if not exists absender_name text, add column if not exists wichtig boolean not null default false;
+
+-- Senden: Berechtigung nach AKTIVER Rolle. Schießleiter: Teilnehmer eines Wettkampfs. Vorstand und Admin: zusätzlich alle oder eine Person.
+create or replace function mitteilung_senden(z text,t bigint,d text,p uuid,b text,x text,w boolean) returns jsonb
+language plpgsql security definer set search_path=public as $$
+declare meine text:=rolle_ich(); absname text; m bigint; ziele text; ids uuid[]; ohne int:=0; n int;
+begin
+ if auth.uid() is null or meine is null or meine not in('schiessleiter','vorstand','admin') then raise 'Keine Berechtigung zum Senden von Mitteilungen.'; end if;
+ b:=trim(coalesce(b,'')); x:=trim(coalesce(x,''));
+ if length(b) not between 1 and 120 then raise 'Betreff: 1 bis 120 Zeichen.'; end if;
+ if length(x) not between 1 and 600 then raise 'Text: 1 bis 600 Zeichen.'; end if;
+ if (select count(*) from mitteilungen where absender=auth.uid() and erstellt>now()-interval '1 hour')>=20 then raise 'Zu viele Mitteilungen in kurzer Zeit. Bitte später erneut versuchen.'; end if;
+ select coalesce(nullif(trim(vorname||' '||nachname),''),email,'Turnierleitung') into absname from profile where id=auth.uid();
+ absname:=absname||' ('||case meine when 'schiessleiter' then 'Schießleiter' when 'vorstand' then 'Vorstand' else 'Admin' end||')';
+ if z='wettkampf' then
+  if t is null then raise 'Bitte einen Wettkampf wählen.'; end if;
+  select titel into ziele from turniere where id=t;
+  if not found then raise 'Wettkampf nicht gefunden.'; end if;
+  ziele:='Teilnehmer von „'||ziele||'“'||coalesce(' ('||d||')','');
+  select coalesce(array_agg(distinct a.nutzer) filter(where pr.konto and 'teilnehmer'=any(pr.rollen) and a.nutzer<>auth.uid()),'{}'),
+         count(distinct a.nutzer) filter(where not pr.konto)
+   into ids,ohne from anmeldungen a join profile pr on pr.id=a.nutzer where a.turnier=t and (d is null or a.disziplin=d);
+ elsif z='alle' then
+  if meine not in('vorstand','admin') then raise 'Nur Vorstand und Admin dürfen an alle Teilnehmer senden.'; end if;
+  ziele:='Alle Teilnehmer';
+  select coalesce(array_agg(id),'{}') into ids from profile where konto and 'teilnehmer'=any(rollen) and id<>auth.uid();
+  select count(*) into ohne from profile where not konto;
+ elsif z='person' then
+  if meine not in('vorstand','admin') then raise 'Nur Vorstand und Admin dürfen an einzelne Personen senden.'; end if;
+  if p is null or p=auth.uid() then raise 'Bitte eine andere Person wählen.'; end if;
+  select coalesce(nullif(trim(vorname||' '||nachname),''),email) into ziele from profile where id=p and konto;
+  if not found then raise 'Empfänger nicht gefunden oder ohne Konto.'; end if;
+  ids:=array[p];
+ else raise 'Ungültige Zielgruppe.'; end if;
+ n:=coalesce(cardinality(ids),0);
+ if n=0 then raise exception '%','Keine Empfänger mit Konto gefunden.'||case when ohne>0 then ' ('||ohne||' Teilnehmer ohne Konto können keine Mitteilung erhalten.)' else '' end; end if;
+ if n>500 then raise 'Höchstens 500 Empfänger je Mitteilung.'; end if;
+ insert into mitteilungen(absender,absender_name,betreff,text,ziel,wichtig,anzahl) values(auth.uid(),absname,b,x,ziele,coalesce(w,false),n) returning id into m;
+ insert into nachrichten(nutzer,titel,text,absender_name,wichtig,mitteilung) select u,b,x,absname,coalesce(w,false),m from unnest(ids) u;
+ delete from nachrichten where gelesen and erstellt<now()-interval '180 days';   -- Datensparsamkeit: gelesene Nachrichten nach 180 Tagen löschen
+ return jsonb_build_object('anzahl',n,'ohne_konto',ohne);
+end $$;
+
+-- Gesendete Mitteilungen mit Lesestatus (eigene; Admins sehen alle)
+create or replace function meine_mitteilungen() returns table(id bigint,erstellt timestamptz,betreff text,ziel text,anzahl int,gelesen bigint,wichtig boolean,absender_name text)
+language sql stable security definer set search_path=public as $$
+ select m.id,m.erstellt,m.betreff,m.ziel,m.anzahl,(select count(*) from nachrichten n where n.mitteilung=m.id and n.gelesen),m.wichtig,m.absender_name
+ from mitteilungen m where rolle_ich() in('schiessleiter','vorstand','admin') and (m.absender=auth.uid() or rolle_ich()='admin') order by m.erstellt desc limit 30 $$;
+
+-- Zurückziehen: entfernt die Mitteilung bei allen Empfängern
+create or replace function mitteilung_zurueckziehen(m bigint) returns void language plpgsql security definer set search_path=public as $$
+begin
+ if rolle_ich() is null or rolle_ich() not in('schiessleiter','vorstand','admin') then raise 'Keine Berechtigung.'; end if;
+ delete from mitteilungen where id=m and (absender=auth.uid() or rolle_ich()='admin');
+ if not found then raise 'Mitteilung nicht gefunden.'; end if;
+end $$;
+
+revoke execute on all functions in schema public from public, anon;
+grant execute on all functions in schema public to authenticated;
