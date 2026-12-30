@@ -339,9 +339,9 @@ async function mitteilung(teile){
  let personen=[];if(hoch)personen=(await q(db.from('profile').select('id,vorname,nachname,email,konto').eq('konto',true).order('nachname'))).filter(x=>x.id!==ich.id);
  const[lp,ps]=wahl('Person',personen.map(x=>[x.id,(((x.nachname||'')+', '+(x.vorname||'')).replace(/^, $/,''))||x.email]));
  const[lb,bt]=feld('Betreff');bt.maxLength=120;
- const ta=el('textarea');ta.rows=5;ta.maxLength=600;ta.required=true;const zaehler=el('small','0 / 600');ta.oninput=()=>zaehler.textContent=ta.value.length+' / 600';
+ const ta=el('textarea');ta.rows=5;ta.maxLength=600;ta.required=true;const zaehler=Object.assign(el('small','0 / 600'),{style:'display:block;text-align:right;opacity:.7;margin:-.4rem 0 .8rem'});ta.oninput=()=>zaehler.textContent=ta.value.length+' / 600';
  const lx=el('label','Text',ta,zaehler);
- const wi=el('input');wi.type='checkbox';wi.style.width='auto';const lw=el('label',null,wi,' Als „wichtig“ markieren');
+ const wi=el('input');wi.type='checkbox';wi.style.width='auto';const lw=el('label',null,wi,' Als „wichtig“ markieren');lw.style.cssText='display:block;margin:.2rem 0 .9rem';
  let bestaetigt=false;
  const umschalten=()=>{lt.hidden=ld.hidden=zs.value!=='wettkampf';lp.hidden=zs.value!=='person';bestaetigt=false};
  const disz=async()=>{const dz=ts.length?await gewaehlt(+tsel.value):[];ds.replaceChildren(new Option('Alle Disziplinen',''),...dz.map(x=>new Option(bez(x),x.nr)))};
