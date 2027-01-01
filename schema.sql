@@ -700,3 +700,133 @@ end $$;
 
 revoke execute on all functions in schema public from public, anon;
 grant execute on all functions in schema public to authenticated;
+
+-- Update 25: Zwei-Faktor-Anmeldung (TOTP, z. B. Microsoft Authenticator) sowie Sicherheits- und Datenschutz-Härtung
+-- Voraussetzung: 1- bis 4-update-*.sql wurden ausgeführt. Das Skript ist wiederholbar.
+
+-- 1) Status-Spalten (der Schlüssel selbst liegt nur in der Anmeldung von Supabase, nie in diesen Tabellen)
+alter table profile add column if not exists zwei_faktor boolean not null default false,
+ add column if not exists zwei_faktor_gewuenscht boolean not null default false;
+
+-- 2) Ist die zweite Stufe erfüllt? Nur Benutzer mit bestätigtem Authenticator müssen "aal2" haben, alle anderen bleiben unverändert.
+create or replace function mfa_ok() returns boolean language sql stable security definer set search_path=public as $$
+ select auth.uid() is not null and (coalesce(auth.jwt()->>'aal','')='aal2'
+  or not exists(select 1 from auth.mfa_factors f where f.user_id=auth.uid() and f.status='verified')) $$;
+
+-- 3) Ohne zweite Stufe gibt es keine Rolle und damit keine Rechte (betrifft alle Verwaltungsfunktionen und Richtlinien)
+create or replace function rolle_ich() returns text language sql stable security definer set search_path=public as $$
+ select case when mfa_ok() then rolle end from profile where id=auth.uid() $$;
+
+-- 4) Zusätzlich auf allen Datentabellen: Zugriff nur mit erfüllter zweiter Stufe (restriktive Richtlinie)
+do $$ declare t text; begin
+ foreach t in array array['profile','turniere','disziplinen','termine','anmeldungen','turnier_disziplinen','nachrichten','rollenanfragen','waffen'] loop
+  execute format('drop policy if exists mfa on %I',t);
+  execute format('create policy mfa on %I as restrictive for all to authenticated using((select mfa_ok())) with check((select mfa_ok()))',t);
+ end loop; end $$;
+
+-- 5) Selbstbedienungs-Funktionen mit Prüfung der zweiten Stufe
+create or replace function setze_name(v text,n text) returns void language plpgsql security definer set search_path=public as $$
+begin
+ if not mfa_ok() then raise 'Zweite Anmeldestufe erforderlich.'; end if;
+ v:=trim(v); n:=trim(n);
+ if length(v) not between 1 and 60 or length(n) not between 1 and 60 then raise 'Vor- und Nachname müssen 1 bis 60 Zeichen lang sein.'; end if;
+ update profile set vorname=v,nachname=n where id=auth.uid();
+end $$;
+create or replace function setze_anonym(wert boolean) returns void language plpgsql security definer set search_path=public as $$
+begin if not mfa_ok() then raise 'Zweite Anmeldestufe erforderlich.'; end if; update profile set anonym=wert where id=auth.uid(); end $$;
+create or replace function setze_widgets(w jsonb) returns void language plpgsql security definer set search_path=public as $$
+begin if not mfa_ok() then raise 'Zweite Anmeldestufe erforderlich.'; end if; update profile set widgets=w where id=auth.uid(); end $$;
+create or replace function nachricht_gelesen(n bigint default null) returns void language plpgsql security definer set search_path=public as $$
+begin if not mfa_ok() then raise 'Zweite Anmeldestufe erforderlich.'; end if; update nachrichten set gelesen=true where nutzer=auth.uid() and (n is null or id=n); end $$;
+create or replace function rolle_wechseln(r text) returns void language plpgsql security definer set search_path=public as $$
+begin
+ if not mfa_ok() then raise 'Zweite Anmeldestufe erforderlich.'; end if;
+ update profile set rolle=r where id=auth.uid() and konto and r=any(rollen);
+ if not found then raise 'Diese Rolle ist dir nicht zugewiesen.'; end if;
+end $$;
+create or replace function loesche_mein_konto() returns void language plpgsql security definer set search_path=public as $$
+begin
+ if not mfa_ok() then raise 'Zweite Anmeldestufe erforderlich.'; end if;
+ if exists(select 1 from profile where id=auth.uid() and 'admin'=any(rollen)) and (select count(*) from profile where 'admin'=any(rollen) and konto)<2 then raise 'Zuerst einen zweiten Admin ernennen.'; end if;
+ delete from auth.users where id=auth.uid();
+end $$;
+create or replace function buchen(a bigint,s bigint) returns void language plpgsql security definer set search_path=public as $$
+declare t bigint; p int; begin
+ if not mfa_ok() then raise 'Zweite Anmeldestufe erforderlich.'; end if;
+ select turnier into t from anmeldungen where id=a and nutzer=auth.uid();
+ if t is null or offen(t) then raise 'Buchung noch nicht möglich.'; end if;
+ select plaetze into p from termine where id=s and turnier=t and start>now() for update;
+ if p is null or (select count(*) from anmeldungen where termin=s and id<>a)>=p then raise 'Termin ist nicht mehr frei.'; end if;
+ update anmeldungen set termin=s where id=a; end $$;
+
+-- 6) Registrierung: Wunsch nach 2FA merken (Einrichtung erfolgt nach der ersten Anmeldung). Die Rolle ist immer Teilnehmer.
+create or replace function neuer_nutzer() returns trigger language plpgsql security definer set search_path=public as $$
+declare zf boolean:=coalesce(new.raw_user_meta_data->>'zwei_faktor','')='true';
+begin
+ insert into profile(id,email,vorname,nachname,rolle,konto,zwei_faktor_gewuenscht)
+ values(new.id,new.email,left(coalesce(new.raw_user_meta_data->>'vorname',''),60),left(coalesce(new.raw_user_meta_data->>'nachname',''),60),'teilnehmer',true,zf);
+ if zf then
+  insert into nachrichten(nutzer,titel,text) values(new.id,'Zwei-Faktor-Anmeldung einrichten','Du hast bei der Registrierung die Zwei-Faktor-Anmeldung gewählt. Richte sie jetzt unter „Mein Konto“ mit der Microsoft Authenticator App ein.');
+ end if;
+ return new;
+end $$;
+
+-- 7) Status der Zwei-Faktor-Anmeldung aus der Anmeldung von Supabase übernehmen (nicht vom Browser vorgegeben)
+create or replace function zwei_faktor_aktualisieren(ziel uuid) returns void language plpgsql security definer set search_path=public as $$
+declare neu boolean;
+begin
+ select exists(select 1 from auth.mfa_factors where user_id=ziel and status='verified') into neu;
+ update profile set zwei_faktor=neu,zwei_faktor_gewuenscht=case when neu then false else zwei_faktor_gewuenscht end
+  where id=ziel and (zwei_faktor is distinct from neu or (neu and zwei_faktor_gewuenscht));
+end $$;
+create or replace function zwei_faktor_sync() returns void language plpgsql security definer set search_path=public as $$
+begin if not mfa_ok() then raise 'Zweite Anmeldestufe erforderlich.'; end if; perform zwei_faktor_aktualisieren(auth.uid()); end $$;
+create or replace function setze_zwei_faktor_wunsch(w boolean) returns void language plpgsql security definer set search_path=public as $$
+begin if not mfa_ok() then raise 'Zweite Anmeldestufe erforderlich.'; end if; update profile set zwei_faktor_gewuenscht=coalesce(w,false) where id=auth.uid() and konto; end $$;
+create or replace function mfa_faktor_geaendert() returns trigger language plpgsql security definer set search_path=public as $$
+begin perform zwei_faktor_aktualisieren(coalesce(new.user_id,old.user_id)); return coalesce(new,old); end $$;
+do $$ begin
+ drop trigger if exists mfa_sync on auth.mfa_factors;
+ create trigger mfa_sync after insert or update or delete on auth.mfa_factors for each row execute function mfa_faktor_geaendert();
+exception when others then raise notice 'Hinweis: Auslöser auf auth.mfa_factors nicht möglich (%). Die App gleicht den Status selbst ab.',sqlerrm; end $$;
+
+-- Sicherheitshinweis an den Benutzer, wenn sich sein 2FA-Status ändert
+create or replace function zwei_faktor_nachricht() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+ if new.konto and old.zwei_faktor is distinct from new.zwei_faktor then
+  insert into nachrichten(nutzer,titel,text) values(new.id,'Sicherheitshinweis: Zwei-Faktor-Anmeldung '||case when new.zwei_faktor then 'aktiviert' else 'deaktiviert' end,
+   case when new.zwei_faktor then 'Für dein Konto ist jetzt die Zwei-Faktor-Anmeldung aktiv. Bei der Anmeldung brauchst du zusätzlich den Code aus der Authenticator App.'
+        else 'Die Zwei-Faktor-Anmeldung wurde für dein Konto deaktiviert. Warst du das nicht, ändere sofort dein Passwort und informiere einen Admin.' end);
+ end if;
+ return new;
+end $$;
+drop trigger if exists zf_info on profile;
+create trigger zf_info after update of zwei_faktor on profile for each row execute function zwei_faktor_nachricht();
+
+-- Notfall: Admin setzt die 2FA eines Benutzers zurück (z. B. Handy verloren)
+create or replace function mfa_zuruecksetzen(u uuid) returns void language plpgsql security definer set search_path=public as $$
+begin
+ if rolle_ich() is distinct from 'admin' or u=auth.uid() then raise 'Nur Admins mit aktiver Rolle Admin, und nicht für das eigene Konto.'; end if;
+ if not exists(select 1 from profile where id=u and konto) then raise 'Benutzer nicht gefunden oder ohne Konto.'; end if;
+ delete from auth.mfa_factors where user_id=u;
+ perform zwei_faktor_aktualisieren(u);
+ insert into nachrichten(nutzer,titel,text) values(u,'Zwei-Faktor-Anmeldung zurückgesetzt','Ein Admin hat deine Zwei-Faktor-Anmeldung zurückgesetzt. Du kannst sie unter „Mein Konto“ neu einrichten.');
+end $$;
+
+-- 8) Datenschutz: Absendername bei Löschung eines Kontos entfernen (Recht auf Löschung)
+create or replace function absender_anonymisieren() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+ update nachrichten set absender_name='Gelöschter Benutzer' where mitteilung in(select id from mitteilungen where absender=old.id);
+ update mitteilungen set absender_name='Gelöschter Benutzer' where absender=old.id;
+ return old;
+end $$;
+drop trigger if exists absender_weg on profile;
+create trigger absender_weg before delete on profile for each row execute function absender_anonymisieren();
+
+-- 9) Angriffsfläche verkleinern: ungenutzte alte Funktion entfernen, Sequenzen schließen
+drop function if exists termine_erzeugen(bigint,date,date,int[],time,time,int,int);
+revoke all on all sequences in schema public from anon, authenticated;
+
+revoke execute on all functions in schema public from public, anon;
+grant execute on all functions in schema public to authenticated;
+revoke execute on function zwei_faktor_aktualisieren(uuid), mfa_faktor_geaendert() from authenticated;   -- nur intern
